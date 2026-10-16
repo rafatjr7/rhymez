@@ -1,0 +1,75 @@
+name: Build iOS IPA (unsigned)
+
+# Manual trigger only. A private free-tier repo gets ~200 real macOS minutes
+# per month (macOS bills at 10x the Linux-equivalent allowance), so every
+# workflow_dispatch costs about a tenth of that. Batch work and build on purpose.
+on:
+  workflow_dispatch:
+
+# Never let two builds race for the same minutes.
+concurrency:
+  group: ios-ipa
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: rhymez
+    steps:
+      - uses: actions/checkout@v4
+
+      # macOS runners are disk-constrained and Flutter's iOS toolchain plus the
+      # Xcode caches fill them up across a job. Cheap insurance.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /Applications/Xcode.app/Contents/Developer/Templates
+          sudo rm -rf ~/Library/Developer/Xcode/DerivedData
+          sudo rm -rf ~/Library/Caches/CocoaPods
+          df -h /
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.4
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Gate on analysis before spending 8+ minutes of CI on a broken build.
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      # --no-codesign is deliberate: we cannot sign in CI without an Apple
+      # Developer certificate, so we ship an unsigned .ipa and sign it on
+      # Windows with Sideloadly against a free Apple ID.
+      #
+      # NOTE: because we build unsigned, iOS *entitlements* are dropped from
+      # this artifact (flutter/flutter#153980). Everything Rhymez needs
+      # (UIBackgroundModes, UIFileSharingEnabled,
+      # LSSupportsOpeningDocumentsInPlace, CFBundleDocumentTypes) is an
+      # Info.plist key, not an entitlement, so it survives intact. Do not add
+      # entitlements to work around that issue -- they will not arrive.
+      - name: Build iOS (no codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -r Runner.app Payload/
+          zip -qry rhymez-unsigned.ipa Payload
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rhymez-ipa
+          path: rhymez/build/ios/iphoneos/rhymez-unsigned.ipa
+          retention-days: 14

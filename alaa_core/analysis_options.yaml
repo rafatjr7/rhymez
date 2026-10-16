@@ -1,0 +1,13 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  errors:
+    todo: ignore
+
+# This package must never become a Flutter dependency. If you need something
+# from Flutter here, that's a signal it belongs in rhymez/ instead.
+# `alaa_core` exists so its rules can be tested without a device.

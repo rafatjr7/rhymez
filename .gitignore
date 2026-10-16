@@ -1,0 +1,66 @@
+# ---- Dart / Flutter ----
+.dart_tool/
+.packages
+build/
+.pub-cache/
+.pub/
+*.lock
+# alaa_core is a library -> don't pin its deps
+pubspec.lock
+# rhymez is an application -> DO commit its lock file for reproducible CI builds
+!rhymez/pubspec.lock
+
+# ---- Flutter generated ----
+.flutter-plugins
+.flutter-plugins-dependencies
+.flutter-plugins-dependencies.lock
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+ios/Flutter/ephemeral/
+**/ephemeral/
+generated_plugin_registrant.dart
+
+# ---- iOS ----
+**/Pods/
+**/.symlinks/
+**/Podfile.lock
+ios/Flutter/App.framework
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/Release.xcconfig
+ios/Flutter/Debug.xcconfig
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.mobileprovision
+*.p12
+*.p8
+*.cer
+
+# ---- Build output (never commit an .ipa) ----
+*.ipa
+*.zip
+*.aab
+*.apk
+*.dSYM.zip
+*.dSYM
+
+# ---- Signing / secrets ----
+*.keystore
+*.jks
+key.properties
+GoogleService-Info.plist
+google-services.json
+
+# ---- IDE / OS ----
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+nul
+
+# ---- Logs / local ----
+*.log
+.env
+.env.*
