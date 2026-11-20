@@ -1,12 +1,63 @@
-import 'package:alaa_core/alaa_core.dart';
-import 'package:flutter/material.dart';
+/// Rhymez — a personal music player.
+///
+/// The app owns its library: files are copied into its own storage, indexed in
+/// SQLite, and enriched with artwork and lyrics on the way in.
+library;
 
-void main() {
-  runApp(const RhymezApp());
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:just_audio_background/just_audio_background.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'library/import_service.dart';
+import 'library/library_controller.dart';
+import 'library/library_database.dart';
+import 'library/library_repository.dart';
+import 'library/tag_reader.dart';
+import 'player/player_controller.dart';
+import 'ui/home_shell.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await JustAudioBackground.init(
+    androidNotificationChannelId: 'com.alaa.rhymez.audio',
+    androidNotificationChannelName: 'Rhymez playback',
+    androidNotificationOngoing: true,
+  );
+
+  final database = await LibraryDatabase.open();
+  final repository = LibraryRepository(database);
+  final documents = await getApplicationDocumentsDirectory();
+  final importService = ImportService(
+    repository: repository,
+    tagReader: TagReader(),
+    documentsDirectory: documents,
+  );
+  final library = LibraryController(
+    repository: repository,
+    importService: importService,
+  );
+  final player = PlayerController();
+  player.onTrackStarted = (track) => repository.markPlayed(track.id);
+
+  await library.load();
+  library.startPolling();
+  unawaited(library.enrichMissing());
+
+  runApp(RhymezApp(library: library, player: player));
 }
 
 class RhymezApp extends StatelessWidget {
-  const RhymezApp({super.key});
+  const RhymezApp({
+    super.key,
+    required this.library,
+    required this.player,
+  });
+
+  final LibraryController library;
+  final PlayerController player;
 
   @override
   Widget build(BuildContext context) {
@@ -21,67 +72,7 @@ class RhymezApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const ScaffoldPage(),
-    );
-  }
-}
-
-class ScaffoldPage extends StatelessWidget {
-  const ScaffoldPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.library_music, size: 72),
-              const SizedBox(height: 16),
-              Text(
-                'Rhymez',
-                style: Theme.of(context).textTheme.displaySmall,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'M0 pipeline verified — alaa_core wired in',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 32),
-              const _CoreProbe(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CoreProbe extends StatelessWidget {
-  const _CoreProbe();
-
-  static const _sample = '[00:12.34]Is this the real thing?\n'
-      '[00:15.60]Is this just fantasy?';
-
-  @override
-  Widget build(BuildContext context) {
-    final doc = parseLrc(_sample);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'alaa_core parsed ${doc.lines.length} lyric lines'
-          '${doc.isSynced ? ', synced' : ', unsynced'}',
-          style: Theme.of(context).textTheme.labelLarge,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'active @20s: "${doc.lineAt(const Duration(seconds: 20))?.text ?? ''}"',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
+      home: HomeShell(library: library, player: player),
     );
   }
 }

@@ -107,6 +107,38 @@ Two routes, both working without a laptop:
 2. **`On My iPhone / Rhymez`** in Windows Explorer or Finder (`Info.plist` already enables this). The
    bulk route — drop a whole library in, no selecting files one by one.
 
+**Music videos** dropped in either way are turned into MP3s automatically (192 kbps, poster embedded,
+video removed). The song is what matters, and it is a fraction of the size.
+
+## The YouTube tab
+
+Paste a link, get the song:
+
+- the audio-only stream is pulled from YouTube and converted to MP3 (192 kbps)
+- the title and channel become the name and the artist — `(Official Video)`, `[HD]`, `VEVO` and
+  friends are stripped automatically
+- the **poster is the original album cover**, found by name through iTunes and embedded in the
+  file; the video's own thumbnail is only used when the song cannot be identified, and a remix or
+  a live take is refused as a match because it has a different cover
+- the album the song belongs to is taken from the same match, so the track is grouped with the
+  rest of the record
+- the lyrics are looked up by name, exactly like any other track
+
+Use it for music you have the right to keep offline.
+
+## Where artwork and lyrics come from
+
+For every imported track, in order, first hit wins:
+
+| What | Where it comes from |
+|---|---|
+| Poster | the cover inside the file → `Song.jpg` beside it → `cover.jpg` in the folder → `<Album>.jpg` → iTunes Search API (upscaled to 600×600, cached on disk) |
+| Lyrics | the lyrics inside the file's tags → `Song.lrc` beside it → `Song.txt` beside it → LRCLIB (timed, matched on artist + title + album + duration) → lyrics.ovh (plain text) |
+
+Lyrics found online are written back next to the audio as a `.lrc`, so the match is permanent and
+other players benefit too. Nothing in this chain can stop an import: a track with no artwork and no
+lyrics is still a track.
+
 ---
 
 ## Platform notes
