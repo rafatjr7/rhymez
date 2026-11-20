@@ -39,7 +39,7 @@ flutter_ios_podfile_setup
 def fetch_audiotags_library(ios_directory)
   require 'fileutils'
 
-  version = '1.4.5'
+  version = '1.4.2'
   plugin = File.expand_path(
     File.join(ios_directory, '.symlinks', 'plugins', 'audiotags'),
   )
