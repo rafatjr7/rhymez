@@ -47,6 +47,17 @@ jobs:
       - name: Test
         run: flutter test
 
+      # Pod install runs on its own first: it is where the native libraries are
+      # fetched, and its errors are far easier to read here than through
+      # Flutter's build output.
+      - name: Install pods
+        run: pod install
+        working-directory: rhymez/ios
+
+      - name: Show the fetched native libraries
+        run: ls -la .symlinks/plugins/audiotags/ios/Frameworks
+        working-directory: rhymez/ios
+
       # --no-codesign is deliberate: we cannot sign in CI without an Apple
       # Developer certificate, so we ship an unsigned .ipa and sign it on
       # Windows with Sideloadly against a free Apple ID.

@@ -44,7 +44,7 @@ def fetch_audiotags_library(ios_directory)
     File.join(ios_directory, '..', '.symlinks', 'plugins', 'audiotags'),
   )
   unless Dir.exist?(plugin)
-    raise "audiotags was not found at #{plugin}. Run flutter pub get before pod install."
+    raise("audiotags was not found at #{plugin}. Run flutter pub get before pod install.")
   end
 
   frameworks = File.join(plugin, 'ios', 'Frameworks')
@@ -55,10 +55,15 @@ def fetch_audiotags_library(ios_directory)
   archive = File.join(frameworks, 'ios.zip')
   url = "https://github.com/erikas-taroza/audiotags/releases/download/v#{version}/ios.zip"
 
-  system("curl -fsSL '#{url}' -o '#{archive}'") ||
-    raise "Could not download the audiotags library from #{url}"
-  system("unzip -q -o '#{archive}' -d '#{xcframework}'") ||
-    raise 'Could not unpack the audiotags library'
+  fetched = system("curl -fsSL '#{url}' -o '#{archive}'")
+  unless fetched
+    raise("Could not download the audiotags library from #{url}")
+  end
+
+  unpacked = system("unzip -q -o '#{archive}' -d '#{xcframework}'")
+  unless unpacked
+    raise('Could not unpack the audiotags library')
+  end
 end
 
 target 'Runner' do
