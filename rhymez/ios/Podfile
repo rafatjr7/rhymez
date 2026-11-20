@@ -29,7 +29,12 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 flutter_ios_podfile_setup
 
 target 'Runner' do
-  use_frameworks!
+  # Static linkage, not dynamic. audiotags is a Rust library built with
+  # flutter_rust_bridge: its Rust half calls back into the Dart half, and
+  # with dynamic frameworks the linker cannot see those symbols in the app
+  # ("Undefined symbol: _drop_dart_object"). flutter_rust_bridge asks for
+  # exactly this line.
+  use_frameworks! :linkage => :static
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
