@@ -17,6 +17,7 @@ import 'library/library_repository.dart';
 import 'library/tag_reader.dart';
 import 'player/player_controller.dart';
 import 'ui/home_shell.dart';
+import 'ui/rhymez_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -50,11 +51,7 @@ Future<void> main() async {
 }
 
 class RhymezApp extends StatelessWidget {
-  const RhymezApp({
-    super.key,
-    required this.library,
-    required this.player,
-  });
+  const RhymezApp({super.key, required this.library, required this.player});
 
   final LibraryController library;
   final PlayerController player;
@@ -64,14 +61,7 @@ class RhymezApp extends StatelessWidget {
     return MaterialApp(
       title: 'Rhymez',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFFF2D55),
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      theme: RhymezTheme.dark,
       home: HomeShell(library: library, player: player),
     );
   }

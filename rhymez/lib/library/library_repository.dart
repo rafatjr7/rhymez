@@ -14,6 +14,23 @@ class LibraryRepository {
 
   Database get _db => _library.db;
 
+  Future<String?> readPreference(String key) async {
+    final rows = await _db.query(
+      'library_preference',
+      where: 'key = ?',
+      whereArgs: [key],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['value'] as String;
+  }
+
+  Future<void> writePreference(String key, String value) async {
+    await _db.insert('library_preference', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   /// Inserts or replaces a track.
   Future<void> upsert(LibraryTrack track) async {
     await _db.insert(
@@ -154,8 +171,7 @@ class LibraryRepository {
   Future<List<LibraryTrack>> pendingEnrichment({int limit = 25}) async {
     final rows = await _db.query(
       'track',
-      where:
-          'enrichmentTried = 0 AND (artworkPath IS NULL OR lyrics IS NULL)',
+      where: 'enrichmentTried = 0 AND (artworkPath IS NULL OR lyrics IS NULL)',
       orderBy: 'addedAt',
       limit: limit,
     );

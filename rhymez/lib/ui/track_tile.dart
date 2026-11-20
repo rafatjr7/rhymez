@@ -1,10 +1,7 @@
-/// One track in a list.
-library;
-
 import 'package:flutter/material.dart';
-
 import '../library/library_models.dart';
 import 'artwork_image.dart';
+import 'rhymez_theme.dart';
 
 class TrackTile extends StatelessWidget {
   const TrackTile({
@@ -13,70 +10,80 @@ class TrackTile extends StatelessWidget {
     required this.artworkPath,
     this.onTap,
     this.onArtistTap,
+    this.onMore,
+    this.isPlaying = false,
   });
-
   final LibraryTrack track;
   final String? artworkPath;
   final VoidCallback? onTap;
   final VoidCallback? onArtistTap;
+  final VoidCallback? onMore;
+  final bool isPlaying;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final artistStyle = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.primary,
-    );
-
     return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+      minVerticalPadding: 4,
       onTap: onTap,
-      leading: ArtworkImage(path: artworkPath),
+      leading: ArtworkImage(path: artworkPath, size: 50, radius: 10),
       title: Text(
         track.displayTitle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          color: isPlaying ? RhymezTheme.pink : null,
+        ),
       ),
-      subtitle: Row(
-        children: [
-          Flexible(
-            child: onArtistTap == null
-                ? Text(
+      subtitle: onArtistTap == null
+          ? Text(
+              track.displayArtist,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, color: RhymezTheme.muted),
+            )
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: InkWell(
+                onTap: onArtistTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Text(
                     track.displayArtist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  )
-                : GestureDetector(
-                    onTap: onArtistTap,
-                    child: Text(
-                      track.displayArtist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: artistStyle,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: RhymezTheme.muted,
                     ),
                   ),
-          ),
-          if (track.album != null && track.album!.isNotEmpty) ...[
-            const Text('  ·  '),
-            Flexible(
-              child: Text(
-                track.displayAlbum,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
+                ),
               ),
             ),
-          ],
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (track.duration != null)
+            Text(
+              formatDuration(track.duration!),
+              style: const TextStyle(fontSize: 12, color: RhymezTheme.muted),
+            ),
+          if (onMore != null)
+            IconButton(
+              tooltip: 'Song options',
+              onPressed: onMore,
+              icon: const Icon(Icons.more_horiz, size: 22),
+            ),
         ],
       ),
-      trailing: track.duration == null
-          ? null
-          : Text(_formatDuration(track.duration!)),
     );
   }
 
-  static String _formatDuration(Duration duration) {
-    final minutes = duration.inMinutes;
-    final seconds = duration.inSeconds % 60;
-    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  static String formatDuration(Duration duration) {
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '${duration.inMinutes}:$seconds';
   }
 }

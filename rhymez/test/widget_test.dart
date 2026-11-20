@@ -12,22 +12,24 @@ import 'package:rhymez/main.dart';
 import 'package:rhymez/player/player_controller.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-Future<LibraryController> buildLibrary() async {
+Future<LibraryController> buildLibrary({Directory? documentsDirectory}) async {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfiNoIsolate;
   final db = await openDatabase(inMemoryDatabasePath);
+  addTearDown(db.close);
   await LibraryDatabase.createSchema(db);
 
   final repository = LibraryRepository(LibraryDatabase(db));
   final importService = ImportService(
     repository: repository,
     tagReader: TagReader(),
-    documentsDirectory: Directory.systemTemp,
+    documentsDirectory: documentsDirectory ?? Directory.systemTemp,
   );
   final controller = LibraryController(
     repository: repository,
     importService: importService,
   );
+  addTearDown(controller.dispose);
 
   await repository.upsert(
     LibraryTrack(
@@ -82,7 +84,9 @@ void main() {
     expect(find.text('Other Song'), findsOneWidget);
   });
 
-  testWidgets('groups tracks under one artist page', (WidgetTester tester) async {
+  testWidgets('groups tracks under one artist page', (
+    WidgetTester tester,
+  ) async {
     final library = await buildLibrary();
     await tester.pumpWidget(
       RhymezApp(library: library, player: PlayerController()),
