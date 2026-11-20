@@ -41,7 +41,7 @@ def fetch_audiotags_library(ios_directory)
 
   version = '1.4.5'
   plugin = File.expand_path(
-    File.join(ios_directory, '..', '.symlinks', 'plugins', 'audiotags'),
+    File.join(ios_directory, '.symlinks', 'plugins', 'audiotags'),
   )
   unless Dir.exist?(plugin)
     raise("audiotags was not found at #{plugin}. Run flutter pub get before pod install.")
