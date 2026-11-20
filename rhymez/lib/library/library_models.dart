@@ -15,6 +15,8 @@ class LibraryTrack {
     this.album,
     this.title,
     this.artistKey,
+    this.primaryArtist,
+    this.parseVersion = 0,
     this.year,
     this.trackNo,
     this.genre,
@@ -45,6 +47,18 @@ class LibraryTrack {
   /// The normalised artist key. One artist page per key, however the name was
   /// spelled in the file.
   final String? artistKey;
+
+  /// The artist the track is filed under when several are named.
+  ///
+  /// `Jazeek, Luciano, Miksu & Macloud` is filed under Jazeek; the others
+  /// each get a page of their own.
+  final String? primaryArtist;
+
+  /// Which version of the naming rules read this track.
+  ///
+  /// When the rules change, the tracks are read again so the library catches
+  /// up instead of keeping what it once guessed.
+  final int parseVersion;
 
   final int? year;
   final int? trackNo;
@@ -100,6 +114,8 @@ class LibraryTrack {
     'album': album,
     'title': title,
     'artistKey': artistKey,
+    'primaryArtist': primaryArtist,
+    'parseVersion': parseVersion,
     'year': year,
     'trackNo': trackNo,
     'genre': genre,
@@ -126,6 +142,8 @@ class LibraryTrack {
     double? matchConfidence,
     bool? needsReview,
     bool? enrichmentTried,
+    String? primaryArtist,
+    int? parseVersion,
   }) {
     return LibraryTrack(
       id: id,
@@ -139,6 +157,8 @@ class LibraryTrack {
       album: album,
       title: title,
       artistKey: artistKey,
+      primaryArtist: primaryArtist ?? this.primaryArtist,
+      parseVersion: parseVersion ?? this.parseVersion,
       year: year,
       trackNo: trackNo,
       genre: genre,
@@ -167,6 +187,8 @@ class LibraryTrack {
     album: row['album'] as String?,
     title: row['title'] as String?,
     artistKey: row['artistKey'] as String?,
+    primaryArtist: row['primaryArtist'] as String?,
+    parseVersion: (row['parseVersion'] as int?) ?? 0,
     year: row['year'] as int?,
     trackNo: row['trackNo'] as int?,
     genre: row['genre'] as String?,

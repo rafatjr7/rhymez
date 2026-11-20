@@ -10,6 +10,8 @@ class TrackReadResult {
     required this.metadata,
     required this.confidence,
     this.reviewReason,
+    this.primaryArtist,
+    this.featuredArtists = const [],
   });
 
   final TrackMetadata metadata;
@@ -19,6 +21,15 @@ class TrackReadResult {
 
   /// Why this needs a human, in words worth acting on.
   final String? reviewReason;
+
+  /// The artist the track is filed under when several are named.
+  ///
+  /// `Jazeek, Luciano, Miksu & Macloud` is filed under Jazeek, and the rest
+  /// are listed as featured — each with a page of their own.
+  final String? primaryArtist;
+
+  /// The other artists on the track.
+  final List<String> featuredArtists;
 }
 
 /// Turns a file on disk into metadata.
@@ -42,6 +53,20 @@ class TagReader {
 
     final title = _firstNonEmpty(tagged?.title, guess.title);
     final artist = _firstNonEmpty(tagged?.artist, guess.artist);
+
+    final String? primaryArtist;
+    final List<String> featuredArtists;
+    if (tagged?.artist != null) {
+      final parts = splitFeaturedArtists(tagged!.artist!);
+      primaryArtist = parts.primary.isEmpty ? null : parts.primary;
+      featuredArtists = parts.featured;
+    } else if (guess.artist != null) {
+      primaryArtist = guess.artist;
+      featuredArtists = guess.featuredArtists;
+    } else {
+      primaryArtist = null;
+      featuredArtists = const [];
+    }
     final album = _firstNonEmpty(tagged?.album, null);
 
     final hasTaggedIdentity =
@@ -83,6 +108,8 @@ class TagReader {
       metadata: metadata,
       confidence: confidence.clamp(0.0, 1.0),
       reviewReason: reviewReason,
+      primaryArtist: primaryArtist,
+      featuredArtists: featuredArtists,
     );
   }
 

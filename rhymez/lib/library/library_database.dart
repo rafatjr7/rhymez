@@ -11,7 +11,7 @@ class LibraryDatabase {
 
   final Database db;
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
 
   /// Opens the index in the app's documents directory, or at [path] when given.
   static Future<LibraryDatabase> open({String? path}) async {

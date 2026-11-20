@@ -149,6 +149,26 @@ void main() {
       final parts = splitFeaturedArtists('Artist feat. One, Two');
       expect(parts.featured, ['One', 'Two']);
     });
+
+    test('splits a plain comma list into artists', () {
+      final parts = splitFeaturedArtists(
+        'Jazeek, Luciano, Miksu & Macloud',
+      );
+      expect(parts.primary, 'Jazeek');
+      expect(parts.featured, ['Luciano', 'Miksu & Macloud']);
+    });
+
+    test('keeps a duo together inside a comma list', () {
+      final parts = splitFeaturedArtists('Miksu & Macloud, Jazeek');
+      expect(parts.primary, 'Miksu & Macloud');
+      expect(parts.featured, ['Jazeek']);
+    });
+
+    test('one name with no comma stays one artist', () {
+      final parts = splitFeaturedArtists('Jazeek');
+      expect(parts.primary, 'Jazeek');
+      expect(parts.featured, isEmpty);
+    });
   });
 
   group('artistGroupKey', () {

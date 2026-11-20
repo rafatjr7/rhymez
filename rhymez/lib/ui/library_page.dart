@@ -88,26 +88,13 @@ class _LibraryPageState extends State<LibraryPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Library',
-                        style: TextStyle(
-                          fontSize: 38,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -1.2,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Import files',
-                      onPressed: widget.library.busy
-                          ? null
-                          : widget.library.importFromPicker,
-                      icon: const Icon(Icons.add_rounded, size: 32),
-                    ),
-                  ],
+                const Text(
+                  'Library',
+                  style: TextStyle(
+                    fontSize: 38,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -1.2,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -219,18 +206,16 @@ class _LibraryPageState extends State<LibraryPage> {
           const Padding(
             padding: EdgeInsets.fromLTRB(40, 12, 40, 24),
             child: Text(
-              'Import songs from Files to start your collection. Artwork and lyrics are found automatically.',
+              'Drop your music into On My iPhone / Rhymez in Files and it shows up here. Artwork and lyrics are found automatically.',
               textAlign: TextAlign.center,
               style: TextStyle(color: RhymezTheme.muted, height: 1.6),
             ),
           ),
           Center(
             child: FilledButton.icon(
-              onPressed: widget.library.busy
-                  ? null
-                  : widget.library.importFromPicker,
-              icon: const Icon(Icons.add),
-              label: const Text('Import music'),
+              onPressed: () => widget.library.scanDocuments(),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Look for music'),
             ),
           ),
         ],

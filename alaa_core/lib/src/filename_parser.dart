@@ -159,28 +159,45 @@ String artistGroupKey(String artist) {
   );
   return value.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
-
 /// Splits `Artist feat. Other` into its parts.
 ///
 /// Only explicit feature markers split a name. `&` is left alone: `Simon &
 /// Garfunkel` is one artist, while `Simon & Garfunkel feat. X` is two.
+///
+/// A plain comma list is a list of artists: `Jazeek, Luciano, Miksu & Macloud`
+/// is three, with `Miksu & Macloud` still one name.
 ArtistParts splitFeaturedArtists(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return const ArtistParts(primary: '');
+
   final match = RegExp(
     r'^(.*?)\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$',
     caseSensitive: false,
-  ).firstMatch(raw.trim());
-  if (match == null) return ArtistParts(primary: raw.trim());
+  ).firstMatch(value);
+  if (match != null) {
+    final primary = match.group(1)!.trim();
+    final featured = match
+        .group(2)!
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList();
+    return ArtistParts(primary: primary, featured: featured);
+  }
 
-  final primary = match.group(1)!.trim();
-  final featured = match
-      .group(2)!
-      .split(',')
-      .map((part) => part.trim())
-      .where((part) => part.isNotEmpty)
-      .toList();
-  return ArtistParts(primary: primary, featured: featured);
+  if (value.contains(',')) {
+    final parts = value
+        .split(',')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .toList();
+    if (parts.length > 1) {
+      return ArtistParts(primary: parts.first, featured: parts.skip(1).toList());
+    }
+  }
+
+  return ArtistParts(primary: value);
 }
-
 /// Removes trailing noise tags such as `(Official Video)` or `[HD]`.
 String stripNoiseTags(String title, [List<String>? removed]) {
   var value = title.trim();

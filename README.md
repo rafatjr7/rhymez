@@ -99,32 +99,22 @@ makes standard runners free — nothing in the workflow is secret.
 
 ## Importing music
 
-Two routes, both working without a laptop:
+One route, working without a laptop:
 
-1. **Files app picker** (primary). The iOS picker reaches iCloud Drive, Google Drive / Dropbox /
-   OneDrive, "On My iPhone", external storage, and SMB servers you connected. Pick files, and Rhymez
-   copies them into its own storage so it owns them permanently. No permission prompts ever again.
-2. **`On My iPhone / Rhymez`** in Windows Explorer or Finder (`Info.plist` already enables this). The
-   bulk route — drop a whole library in, no selecting files one by one.
+**`On My iPhone / Rhymez`** in Windows Explorer or Finder (`Info.plist` already enables this). Drop a
+whole library in — Rhymez notices the new files on its own, reads the tags, and fills in artwork and
+lyrics for them.
 
-**Music videos** dropped in either way are turned into MP3s automatically (192 kbps, poster embedded,
-video removed). The song is what matters, and it is a fraction of the size.
+**Music videos** dropped in are turned into MP3s automatically (192 kbps, poster embedded, video
+removed). The song is what matters, and it is a fraction of the size.
 
-## The YouTube tab
+## Artists with more than one name
 
-Paste a link, get the song:
+A tag that names several artists — `Jazeek, Luciano, Miksu & Macloud` — is split. The track is filed
+under the first artist, the others are listed as featured, and each of them gets a page of their own.
+`Miksu & Macloud` stays one artist: `&` is part of the name, a comma is not.
 
-- the audio-only stream is pulled from YouTube and converted to MP3 (192 kbps)
-- the title and channel become the name and the artist — `(Official Video)`, `[HD]`, `VEVO` and
-  friends are stripped automatically
-- the **poster is the original album cover**, found by name through iTunes and embedded in the
-  file; the video's own thumbnail is only used when the song cannot be identified, and a remix or
-  a live take is refused as a match because it has a different cover
-- the album the song belongs to is taken from the same match, so the track is grouped with the
-  rest of the record
-- the lyrics are looked up by name, exactly like any other track
-
-Use it for music you have the right to keep offline.
+Artwork and lyrics are looked up under the first artist, which is how the song is known everywhere.
 
 ## Where artwork and lyrics come from
 

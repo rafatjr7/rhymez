@@ -125,7 +125,7 @@ void main() {
     expect(find.text('Ya Hlel'), findsOneWidget);
   });
 
-  testWidgets('Imports opens import controls, never the playing screen', (
+  testWidgets('Imports explains the folder drop, never the playing screen', (
     tester,
   ) async {
     final library = await fixtures.buildLibrary();
@@ -134,8 +134,9 @@ void main() {
     await tester.pumpWidget(RhymezApp(library: library, player: player));
     await tester.tap(find.text('Imports'));
     await tester.pumpAndSettle();
-    expect(find.text('Import from Files'), findsOneWidget);
-    expect(find.text('From a YouTube link'), findsOneWidget);
+    expect(find.text('Drop files into Rhymez'), findsOneWidget);
+    expect(find.text('Import from Files'), findsNothing);
+    expect(find.text('From a YouTube link'), findsNothing);
     expect(find.byType(NowPlayingPage), findsNothing);
   });
 

@@ -3,6 +3,8 @@ library;
 
 import 'package:sqflite/sqflite.dart';
 
+import 'package:alaa_core/alaa_core.dart';
+
 import 'library_database.dart';
 import 'library_models.dart';
 
@@ -31,13 +33,51 @@ class LibraryRepository {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  /// Inserts or replaces a track.
-  Future<void> upsert(LibraryTrack track) async {
+  /// Inserts or replaces a track, and the artists it belongs to.
+  ///
+  /// [featured] are the other artists named on the track. Each one gets a
+  /// page of their own, so `Jazeek, Luciano` is listed under both.
+  Future<void> upsert(
+    LibraryTrack track, {
+    List<String> featured = const [],
+  }) async {
     await _db.insert(
       'track',
       track.toRow(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+
+    await _db.delete(
+      'track_artist',
+      where: 'trackId = ?',
+      whereArgs: [track.id],
+    );
+
+    final primary = track.primaryArtist ?? track.artist;
+    final primaryKey = track.artistKey;
+    if (primary != null && primaryKey != null && primaryKey.isNotEmpty) {
+      await _db.insert('track_artist', {
+        'trackId': track.id,
+        'artistKey': primaryKey,
+        'artistName': primary,
+        'isPrimary': 1,
+      });
+    }
+
+    for (final name in featured) {
+      final key = artistGroupKey(name);
+      if (key.isEmpty || key == primaryKey) continue;
+      await _db.insert(
+        'track_artist',
+        {
+          'trackId': track.id,
+          'artistKey': key,
+          'artistName': name,
+          'isPrimary': 0,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
   }
 
   /// The whole library, ordered for display.
@@ -77,13 +117,16 @@ class LibraryRepository {
   /// Every song by one artist.
   ///
   /// The lookup is by [artistKey], so `Motive`, `MOTIVE` and `Motive!` all land
-  /// on the same page.
+  /// on the same page. Featured artists are on the page too.
   Future<List<LibraryTrack>> tracksByArtist(String artistKey) async {
-    final rows = await _db.query(
-      'track',
-      where: 'artistKey = ?',
-      whereArgs: [artistKey],
-      orderBy: 'album COLLATE NOCASE, trackNo, title COLLATE NOCASE',
+    final rows = await _db.rawQuery(
+      '''
+        SELECT t.* FROM track t
+        INNER JOIN track_artist ta ON ta.trackId = t.id
+        WHERE ta.artistKey = ?
+        ORDER BY t.album COLLATE NOCASE, t.trackNo, t.title COLLATE NOCASE
+      ''',
+      [artistKey],
     );
     return rows.map(LibraryTrack.fromRow).toList();
   }
@@ -100,12 +143,15 @@ class LibraryRepository {
   }
 
   /// One page per artist.
+  ///
+  /// Every artist named on a track gets a page — the one the track is filed
+  /// under and the ones it features.
   Future<List<ArtistSummary>> artists() async {
     final rows = await _db.rawQuery('''
       SELECT artistKey AS key,
-             MIN(artist) AS name,
-             COUNT(*) AS trackCount
-      FROM track
+             MIN(artistName) AS name,
+             COUNT(DISTINCT trackId) AS trackCount
+      FROM track_artist
       WHERE artistKey IS NOT NULL AND artistKey != ''
       GROUP BY artistKey
       ORDER BY name COLLATE NOCASE

@@ -2,12 +2,10 @@
 library;
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-import '../youtube/youtube_downloader.dart';
 import 'import_service.dart';
 import 'library_collections.dart';
 import 'library_models.dart';
@@ -18,12 +16,10 @@ class LibraryController extends ChangeNotifier {
   LibraryController({
     required this.repository,
     required this.importService,
-    YouTubeDownloader? youtubeDownloader,
-  }) : youtubeDownloader = youtubeDownloader ?? YouTubeDownloader();
+  });
 
   final LibraryRepository repository;
   final ImportService importService;
-  final YouTubeDownloader youtubeDownloader;
 
   List<LibraryTrack> tracks = const [];
   List<ArtistSummary> artists = const [];
@@ -124,27 +120,6 @@ class LibraryController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> importFromPicker() async {
-    if (busy) return;
-    busy = true;
-    message = null;
-    notifyListeners();
-    var imported = 0;
-    try {
-      imported = await importService.pickAndImport();
-    } catch (_) {
-      message = 'Could not import those files. Please try again.';
-    } finally {
-      busy = false;
-      notifyListeners();
-    }
-    message ??= imported == 0
-        ? 'Nothing new was imported'
-        : 'Imported $imported track${imported == 1 ? '' : 's'}';
-    await load();
-    unawaited(enrichMissing());
-  }
-
   /// Fills in artwork and lyrics for tracks that are missing them.
   ///
   /// Runs in the background: the library is usable while this happens, and a
@@ -154,37 +129,13 @@ class LibraryController extends ChangeNotifier {
     if (enriched > 0) await load();
   }
 
-  /// Downloads the song at a YouTube link and adds it to the library.
-  Future<void> downloadFromYouTube(String url) async {
-    if (busy) return;
-    busy = true;
-    message = null;
-    notifyListeners();
-
-    try {
-      final directory = Directory(p.join(documentsPath, 'YouTube'));
-      final download = await youtubeDownloader.download(
-        url,
-        targetDirectory: directory,
-      );
-      await importService.importFile(File(download.path));
-      message = 'Added ${download.title}';
-      await load();
-      unawaited(enrichMissing());
-    } on YouTubeDownloadException catch (error) {
-      message = error.message;
-    } catch (_) {
-      message = 'That download did not work';
-    } finally {
-      busy = false;
-      notifyListeners();
-    }
-  }
-
   /// Looks for files dropped into the documents folder.
   Future<void> scanDocuments() async {
     final imported = await importService.scan();
-    if (imported > 0) await load();
+    if (imported > 0) {
+      await load();
+      unawaited(enrichMissing());
+    }
   }
 
   /// Watches the documents folder while the app is in front.

@@ -14,38 +14,12 @@ class ImportsPage extends StatefulWidget {
 }
 
 class _ImportsPageState extends State<ImportsPage> {
-  final _link = TextEditingController();
-  String? _validation;
-  @override
-  void dispose() {
-    _link.dispose();
-    super.dispose();
-  }
-
-  Future<void> _download() async {
-    if (widget.library.busy) return;
-    final value = _link.text.trim();
-    final uri = Uri.tryParse(value);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        !(uri.host == 'youtu.be' ||
-            uri.host == 'youtube.com' ||
-            uri.host.endsWith('.youtube.com'))) {
-      setState(() => _validation = 'Enter a valid YouTube link');
-      return;
-    }
-    setState(() => _validation = null);
-    FocusScope.of(context).unfocus();
-    await widget.library.downloadFromYouTube(value);
-  }
-
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: Listenable.merge([widget.library, widget.player]),
     builder: (context, _) {
-      final imported = widget.library.tracks
-          .where((track) => track.relPath.startsWith('YouTube/'))
-          .toList();
+      final recent = widget.library.tracks.toList()
+        ..sort((a, b) => b.addedAt.compareTo(a.addedAt));
       return SafeArea(
         bottom: false,
         child: ListView(
@@ -65,56 +39,33 @@ class _ImportsPageState extends State<ImportsPage> {
               style: TextStyle(color: RhymezTheme.muted, fontSize: 16),
             ),
             const SizedBox(height: 28),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(
-                Icons.folder_open_outlined,
-                color: RhymezTheme.pink,
-                size: 30,
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: RhymezTheme.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: RhymezTheme.muted.withValues(alpha: 0.2)),
               ),
-              title: const Text(
-                'Import from Files',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.folder_open_outlined,
+                    color: RhymezTheme.pink,
+                    size: 30,
+                  ),
+                  SizedBox(height: 16),
+                  Text(
+                    'Drop files into Rhymez',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'Open Files, go to On My iPhone / Rhymez, and copy your music in. Rhymez notices new files on its own and fills in artwork and lyrics for them.',
+                    style: TextStyle(color: RhymezTheme.muted, height: 1.5),
+                  ),
+                ],
               ),
-              subtitle: const Text(
-                'Audio files from your phone, cloud drives or connected storage.',
-                style: TextStyle(color: RhymezTheme.muted, height: 1.5),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: widget.library.busy
-                  ? null
-                  : widget.library.importFromPicker,
-            ),
-            const SizedBox(height: 22),
-            const Divider(),
-            const SizedBox(height: 22),
-            const Text(
-              'From a YouTube link',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Save audio you have permission to keep offline.',
-              style: TextStyle(color: RhymezTheme.muted, height: 1.5),
-            ),
-            const SizedBox(height: 18),
-            TextField(
-              controller: _link,
-              autocorrect: false,
-              keyboardType: TextInputType.url,
-              enabled: !widget.library.busy,
-              onSubmitted: (_) => _download(),
-              decoration: InputDecoration(
-                hintText: 'Paste a YouTube link',
-                prefixIcon: const Icon(Icons.link),
-                errorText: _validation,
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: widget.library.busy ? null : _download,
-              icon: const Icon(Icons.download_outlined),
-              label: const Text('Add to library'),
             ),
             if (widget.library.busy) ...[
               const SizedBox(height: 20),
@@ -123,7 +74,7 @@ class _ImportsPageState extends State<ImportsPage> {
               Semantics(
                 liveRegion: true,
                 child: const Text(
-                  'Adding your music…',
+                  'Looking for new music…',
                   style: TextStyle(color: RhymezTheme.muted),
                 ),
               ),
@@ -138,28 +89,19 @@ class _ImportsPageState extends State<ImportsPage> {
                 ),
               ),
             ],
-            const SizedBox(height: 28),
-            const Text(
-              'You can also drop files into On My iPhone / Rhymez. They appear in your library automatically.',
-              style: TextStyle(
-                color: RhymezTheme.muted,
-                fontSize: 13,
-                height: 1.6,
-              ),
-            ),
-            if (imported.isNotEmpty) ...[
+            if (recent.isNotEmpty) ...[
               const SizedBox(height: 30),
               const Text(
-                'Added from YouTube',
+                'Recently added',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
-              for (final (index, track) in imported.indexed)
+              for (final (index, track) in recent.indexed)
                 TrackTile(
                   track: track,
                   artworkPath: widget.library.resolve(track.artworkPath),
                   onTap: () => widget.player.playQueue(
-                    imported,
+                    recent,
                     index,
                     documentsPath: widget.library.documentsPath,
                   ),

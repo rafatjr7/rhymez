@@ -14,4 +14,3 @@ export 'src/sidecar_matcher.dart';
 export 'src/song_matcher.dart';
 export 'src/stability.dart';
 export 'src/track.dart';
-export 'src/youtube_metadata_client.dart';

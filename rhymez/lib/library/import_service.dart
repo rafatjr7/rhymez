@@ -1,21 +1,16 @@
 /// Getting music into the app, and into the index.
 ///
-/// Two routes, one pipeline:
+/// One route: `On My iPhone / Rhymez` in Explorer — the user drops files into
+/// the app's documents folder and the scanner notices them.
 ///
-///   * the Files picker — the user picks files, the app copies them into its
-///     own storage so it owns them forever;
-///   * `On My iPhone / Rhymez` in Explorer — the user drops files into the
-///     app's documents folder and the scanner notices them.
-///
-/// The pipeline is the same for both: read the tags, fall back to the filename,
-/// find the sidecars that belong to the track, and write one index row.
+/// The pipeline reads the tags, falls back to the filename, finds the sidecars
+/// that belong to the track, and writes one index row.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:alaa_core/alaa_core.dart';
-import 'package:file_selector/file_selector.dart';
 import 'package:path/path.dart' as p;
 
 import '../converter/audio_converter.dart';
@@ -62,6 +57,12 @@ class ImportService {
 
   static const Set<String> lyricsExtensions = {'lrc', 'txt'};
 
+  /// Which version of the naming rules the index was written with.
+  ///
+  /// When this changes, every track is read again, so a library that was
+  /// indexed under the old rules catches up by itself.
+  static const int metadataVersion = 1;
+
   /// Files that carry a video. These are turned into MP3s on the way in.
   static const Set<String> videoExtensions = {
     'mp4',
@@ -81,35 +82,6 @@ class ImportService {
   /// True when [name] looks like an audio file Rhymez can play.
   static bool isAudioFileName(String name) =>
       audioExtensions.contains(_extensionOf(name));
-
-  /// Opens the picker, copies what the user chose into app storage, and
-  /// indexes it. Returns how many tracks were added.
-  Future<int> pickAndImport() async {
-    const audioGroup = XTypeGroup(
-      label: 'Audio',
-      extensions: ['mp3', 'm4a', 'm4b', 'mp4', 'aac', 'flac', 'ogg', 'opus', 'wav'],
-    );
-    const lyricsGroup = XTypeGroup(label: 'Lyrics', extensions: ['lrc', 'txt']);
-    const artworkGroup = XTypeGroup(
-      label: 'Artwork',
-      extensions: ['jpg', 'jpeg', 'png'],
-    );
-
-    final picked = await openFiles(
-      acceptedTypeGroups: const [audioGroup, lyricsGroup, artworkGroup],
-    );
-    if (picked.isEmpty) return 0;
-
-    var imported = 0;
-    for (final file in picked) {
-      final target = await _copyIntoDocuments(file);
-      if (target == null) continue;
-      if (!isAudioFileName(p.basename(target.path))) continue;
-      final track = await importFile(target);
-      if (track != null) imported++;
-    }
-    return imported;
-  }
 
   /// Looks for files that appeared in the documents folder and imports the
   /// ones that have stopped growing.
@@ -156,9 +128,11 @@ class ImportService {
     var mtime = stat.modified.millisecondsSinceEpoch / 1000;
 
     final existing = await repository.trackByRelPath(relPath);
-    if (existing != null &&
+    final unchanged =
+        existing != null &&
         existing.sizeBytes == stat.size &&
-        existing.mtime == mtime) {
+        existing.mtime == mtime;
+    if (unchanged && existing.parseVersion == metadataVersion) {
       return existing;
     }
 
@@ -226,6 +200,16 @@ class ImportService {
     }
 
     final artist = read.metadata.artist;
+    final primaryArtist = read.primaryArtist ?? artist;
+    final artistKey = primaryArtist == null
+        ? null
+        : artistGroupKey(primaryArtist);
+    final metadataChanged =
+        existing != null &&
+        (existing.artist != artist ||
+            existing.title != read.metadata.title ||
+            existing.primaryArtist != primaryArtist);
+
     final track = LibraryTrack(
       id: contentHash(utf8.encode(relPath)),
       relPath: relPath,
@@ -237,7 +221,9 @@ class ImportService {
       artist: artist,
       album: read.metadata.album,
       title: read.metadata.title,
-      artistKey: artist == null ? null : artistGroupKey(artist),
+      artistKey: artistKey,
+      primaryArtist: primaryArtist,
+      parseVersion: metadataVersion,
       year: read.metadata.year,
       trackNo: read.metadata.trackNumber,
       genre: read.metadata.genre,
@@ -248,12 +234,13 @@ class ImportService {
       lyrics: lyrics,
       matchConfidence: read.confidence,
       needsReview: read.confidence < MatchResult.reviewThreshold,
+      enrichmentTried: metadataChanged ? false : (existing?.enrichmentTried ?? false),
       addedAt: existing?.addedAt ?? DateTime.now().millisecondsSinceEpoch / 1000,
       lastPlayedAt: existing?.lastPlayedAt,
       playCount: existing?.playCount ?? 0,
     );
 
-    await repository.upsert(track);
+    await repository.upsert(track, featured: read.featuredArtists);
     return track;
   }
 
@@ -354,15 +341,24 @@ class ImportService {
   }
 
   Future<String?> _fetchArtwork(LibraryTrack track) async {
-    final result = await artworkClient.lookup(
-      artist: track.displayArtist,
-      title: track.displayTitle,
-      album: track.album,
-    );
-    if (result == null) return null;
-    final bytes = await artworkClient.download(result.artworkUrl);
-    if (bytes == null) return null;
-    return _cacheArtwork(bytes);
+    // The first artist is the one the song is by; the rest are on the track
+    // too, and the shopfronts know the song under its first name.
+    final artists = <String>[
+      if (track.primaryArtist != null) track.primaryArtist!,
+      if (track.hasArtist) track.displayArtist,
+    ];
+    for (final artist in artists.toSet()) {
+      final result = await artworkClient.lookup(
+        artist: artist,
+        title: track.displayTitle,
+        album: track.album,
+      );
+      if (result == null) continue;
+      final bytes = await artworkClient.download(result.artworkUrl);
+      if (bytes == null) continue;
+      return _cacheArtwork(bytes);
+    }
+    return null;
   }
 
   /// Writes the lyrics next to the audio, so the match survives and other
@@ -380,36 +376,6 @@ class ImportService {
     } catch (_) {
       return null;
     }
-  }
-
-  Future<File?> _copyIntoDocuments(XFile file) async {    final bytes = await file.readAsBytes();
-    final name = p.basename(file.name);
-    var target = File(p.join(documentsDirectory.path, name));
-
-    if (await target.exists()) {
-      final existingBytes = await target.readAsBytes();
-      if (contentHash(existingBytes) == contentHash(bytes)) return target;
-      target = _uniqueTarget(name);
-    }
-
-    await target.writeAsBytes(bytes, flush: true);
-    return target;
-  }
-
-  File _uniqueTarget(String name) {
-    final extension = p.extension(name);
-    final stem = p.basenameWithoutExtension(name);
-    var counter = 1;
-    var candidate = File(
-      p.join(documentsDirectory.path, '$stem ($counter)$extension'),
-    );
-    while (candidate.existsSync()) {
-      counter++;
-      candidate = File(
-        p.join(documentsDirectory.path, '$stem ($counter)$extension'),
-      );
-    }
-    return candidate;
   }
 
   Future<String> _cacheArtwork(List<int> bytes) async {
