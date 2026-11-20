@@ -28,6 +28,39 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 
 flutter_ios_podfile_setup
 
+# audiotags is a Rust library: the Dart side calls into Rust, and Rust calls
+# back into Dart. Its podspec fetches the compiled library from a GitHub
+# release, but a typo in that script (`]d` where `]` belongs) makes bash skip
+# the download and still exit successfully -- so the library never arrives and
+# the link fails with "Undefined symbol: _drop_dart_object".
+#
+# So it is fetched here instead, after Flutter has linked the plugins into
+# .symlinks and before CocoaPods reads the podspec.
+def fetch_audiotags_library(ios_directory)
+  require 'fileutils'
+
+  version = '1.4.5'
+  plugin = File.expand_path(
+    File.join(ios_directory, '..', '.symlinks', 'plugins', 'audiotags'),
+  )
+  unless Dir.exist?(plugin)
+    raise "audiotags was not found at #{plugin}. Run flutter pub get before pod install."
+  end
+
+  frameworks = File.join(plugin, 'ios', 'Frameworks')
+  xcframework = File.join(frameworks, 'audiotags.xcframework')
+  return if Dir.exist?(xcframework)
+
+  FileUtils.mkdir_p(frameworks)
+  archive = File.join(frameworks, 'ios.zip')
+  url = "https://github.com/erikas-taroza/audiotags/releases/download/v#{version}/ios.zip"
+
+  system("curl -fsSL '#{url}' -o '#{archive}'") ||
+    raise "Could not download the audiotags library from #{url}"
+  system("unzip -q -o '#{archive}' -d '#{xcframework}'") ||
+    raise 'Could not unpack the audiotags library'
+end
+
 target 'Runner' do
   # Static linkage, not dynamic. audiotags is a Rust library built with
   # flutter_rust_bridge: its Rust half calls back into the Dart half, and
@@ -37,6 +70,9 @@ target 'Runner' do
   use_frameworks! :linkage => :static
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+
+  fetch_audiotags_library File.dirname(File.realpath(__FILE__))
+
   target 'RunnerTests' do
     inherit! :search_paths
   end
