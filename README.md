@@ -143,7 +143,8 @@ lyrics is still a track.
 
 ## Platform notes
 
-- **Deployment target is iOS 13.** Fine on Xcode 26. It would be a hard error on Xcode 27, which
-  requires iOS 15+ — so stay on the `macos-15` runner.
+- **Deployment target is iOS 14.** ffmpeg-kit — the engine behind the MP3 converter — requires it.
+  Fine on Xcode 26. It would be a hard error on Xcode 27, which requires iOS 15+ — so stay on the
+  `macos-15` runner.
 - **Flutter stays at 3.44.4.** Newer versions support *building for* iOS 27 as a deployment target,
   which is not what is needed here: iOS has always run apps built against older SDKs.
