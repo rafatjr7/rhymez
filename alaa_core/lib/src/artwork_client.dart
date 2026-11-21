@@ -9,6 +9,17 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'filename_parser.dart';
+
+enum ArtworkSearchFailure { connection, rateLimited, service, invalidResponse }
+
+class ArtworkSearchOutcome {
+  const ArtworkSearchOutcome({this.results = const [], this.failure});
+
+  final List<ArtworkResult> results;
+  final ArtworkSearchFailure? failure;
+}
+
 /// One artwork hit.
 class ArtworkResult {
   const ArtworkResult({
@@ -28,11 +39,15 @@ class ArtworkResult {
 
 /// Finds artwork for a track by artist and title.
 class ArtworkClient {
-  ArtworkClient({http.Client? client, this.timeout = const Duration(seconds: 8)})
-    : _client = client ?? http.Client();
+  ArtworkClient({
+    http.Client? client,
+    this.timeout = const Duration(seconds: 15),
+  }) : _client = client ?? http.Client();
 
   final http.Client _client;
   final Duration timeout;
+  DateTime? _retryAfter;
+  final _cache = <Uri, ({DateTime expires, ArtworkSearchOutcome outcome})>{};
 
   static const String searchUrl = 'https://itunes.apple.com/search';
 
@@ -60,34 +75,113 @@ class ArtworkClient {
     required String title,
     String? album,
   }) async {
-    final term = [artist, title]
-        .where((part) => part.trim().isNotEmpty)
-        .join(' ')
-        .trim();
+    final term = [
+      artist,
+      title,
+    ].where((part) => part.trim().isNotEmpty).join(' ').trim();
     if (term.isEmpty) return const [];
 
+    return (await _searchTerm(term)).results;
+  }
+
+  /// Manual cover search: retry a genuine empty match with simpler metadata.
+  /// Stop on service errors so rate limits do not trigger more requests.
+  Future<ArtworkSearchOutcome> search({
+    required String artist,
+    required String title,
+    String? album,
+    String country = 'US',
+  }) async {
+    String join(String a, String b) =>
+        [a.trim(), b.trim()].where((s) => s.isNotEmpty).join(' ');
+    final cleanTitle = stripNoiseTags(
+      title.replaceFirst(
+        RegExp(r'\.(mp3|m4a|flac|ogg|wav|aac|opus)$', caseSensitive: false),
+        '',
+      ),
+    );
+    final primaryArtist = splitFeaturedArtists(artist).primary;
+    final terms = <String>{
+      join(artist, title),
+      join(primaryArtist, cleanTitle),
+      if (cleanTitle.isNotEmpty) cleanTitle,
+      if (title.trim().isEmpty && album != null) join(primaryArtist, album),
+    }..remove('');
+    for (final term in terms) {
+      final outcome = await _searchTerm(term, country: country);
+      if (outcome.failure != null || outcome.results.isNotEmpty) return outcome;
+    }
+    return const ArtworkSearchOutcome();
+  }
+
+  Future<ArtworkSearchOutcome> _searchTerm(
+    String term, {
+    String country = 'US',
+  }) async {
     final uri = Uri.parse(searchUrl).replace(
       queryParameters: {
         'term': term,
+        'media': 'music',
         'entity': 'song',
-        'limit': '5',
+        'country': country,
+        'limit': '25',
       },
     );
 
+    final now = DateTime.now();
+    final cached = _cache[uri];
+    if (cached != null && cached.expires.isAfter(now)) return cached.outcome;
+    if (_retryAfter?.isAfter(now) ?? false) {
+      return const ArtworkSearchOutcome(
+        failure: ArtworkSearchFailure.rateLimited,
+      );
+    }
     try {
       final response = await _client.get(uri).timeout(timeout);
-      if (response.statusCode != 200) return const [];
-      return _parse(response.body);
+      if (response.statusCode == 429) {
+        final seconds =
+            int.tryParse(response.headers['retry-after'] ?? '') ?? 60;
+        _retryAfter = DateTime.now().add(
+          Duration(seconds: seconds < 60 ? 60 : seconds),
+        );
+        return const ArtworkSearchOutcome(
+          failure: ArtworkSearchFailure.rateLimited,
+        );
+      }
+      if (response.statusCode != 200) {
+        return const ArtworkSearchOutcome(
+          failure: ArtworkSearchFailure.service,
+        );
+      }
+      try {
+        final outcome = ArtworkSearchOutcome(
+          results: _parse(utf8.decode(response.bodyBytes)),
+        );
+        if (outcome.results.isNotEmpty) {
+          if (_cache.length >= 50) _cache.remove(_cache.keys.first);
+          _cache[uri] = (
+            expires: now.add(const Duration(minutes: 10)),
+            outcome: outcome,
+          );
+        }
+        return outcome;
+      } catch (_) {
+        return const ArtworkSearchOutcome(
+          failure: ArtworkSearchFailure.invalidResponse,
+        );
+      }
     } catch (_) {
-      return const [];
+      return const ArtworkSearchOutcome(
+        failure: ArtworkSearchFailure.connection,
+      );
     }
   }
 
   List<ArtworkResult> _parse(String body) {
     final decoded = jsonDecode(body);
-    if (decoded is! Map) return const [];
+    if (decoded is! Map) throw const FormatException('Expected search object');
     final results = decoded['results'];
-    if (results is! List || results.isEmpty) return const [];
+    if (results is! List) throw const FormatException('Expected results list');
 
     final parsed = <ArtworkResult>[];
     for (final result in results) {
@@ -97,9 +191,15 @@ class ArtworkClient {
       parsed.add(
         ArtworkResult(
           artworkUrl: upscale(raw),
-          trackName: result['trackName'] as String?,
-          artistName: result['artistName'] as String?,
-          albumName: result['collectionName'] as String?,
+          trackName: result['trackName'] is String
+              ? result['trackName'] as String
+              : null,
+          artistName: result['artistName'] is String
+              ? result['artistName'] as String
+              : null,
+          albumName: result['collectionName'] is String
+              ? result['collectionName'] as String
+              : null,
         ),
       );
     }
@@ -114,7 +214,9 @@ class ArtworkClient {
   /// Downloads an image, so the app can keep it and never ask again.
   Future<Uint8List?> download(String artworkUrl) async {
     try {
-      final response = await _client.get(Uri.parse(artworkUrl)).timeout(timeout);
+      final response = await _client
+          .get(Uri.parse(artworkUrl))
+          .timeout(timeout);
       if (response.statusCode != 200) return null;
       if (response.bodyBytes.isEmpty) return null;
       return response.bodyBytes;

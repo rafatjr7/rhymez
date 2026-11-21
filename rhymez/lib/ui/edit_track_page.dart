@@ -15,11 +15,7 @@ import 'artwork_image.dart';
 import 'rhymez_theme.dart';
 
 class EditTrackPage extends StatefulWidget {
-  const EditTrackPage({
-    super.key,
-    required this.library,
-    required this.track,
-  });
+  const EditTrackPage({super.key, required this.library, required this.track});
 
   final LibraryController library;
   final LibraryTrack track;
@@ -47,6 +43,7 @@ class _EditTrackPageState extends State<EditTrackPage> {
   bool _saving = false;
   bool _searching = false;
   List<ArtworkResult> _results = const [];
+  String? _searchMessage;
 
   @override
   void dispose() {
@@ -61,23 +58,53 @@ class _EditTrackPageState extends State<EditTrackPage> {
       widget.library.resolve(widget.track.artworkPath) ?? '';
 
   Future<void> _search() async {
-    setState(() => _searching = true);
-    final artist = _artist.text.trim().isEmpty
-        ? widget.track.displayArtist
-        : _artist.text.trim();
-    final title = _title.text.trim().isEmpty
-        ? widget.track.displayTitle
-        : _title.text.trim();
-    final results = await widget.library.searchArtwork(
-      artist: artist,
-      title: title,
-      album: widget.track.album,
-    );
-    if (!mounted) return;
+    if (_searching) return;
     setState(() {
-      _results = results;
-      _searching = false;
+      _searching = true;
+      _results = const [];
+      _searchMessage = null;
     });
+    try {
+      if (_artist.text.trim().isEmpty &&
+          _title.text.trim().isEmpty &&
+          _album.text.trim().isEmpty) {
+        setState(
+          () => _searchMessage = 'Enter a song name or artist to search.',
+        );
+        return;
+      }
+      final outcome = await widget.library.importService.artworkClient.search(
+        artist: _artist.text.trim(),
+        title: _title.text.trim(),
+        album: _album.text.trim(),
+        country:
+            WidgetsBinding.instance.platformDispatcher.locale.countryCode ??
+            'US',
+      );
+      if (!mounted) return;
+      setState(() {
+        _results = outcome.results;
+        _searchMessage = switch (outcome.failure) {
+          ArtworkSearchFailure.connection =>
+            'Could not connect. Check your connection and try again.',
+          ArtworkSearchFailure.rateLimited =>
+            'Artwork search is busy. Wait a minute and try again.',
+          ArtworkSearchFailure.service ||
+          ArtworkSearchFailure.invalidResponse =>
+            'Artwork search is unavailable. Please try again later.',
+          null =>
+            outcome.results.isEmpty
+                ? 'No covers found. Edit the song name or artist below and try again.'
+                : null,
+        };
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _searchMessage = 'Could not search. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
   }
 
   Future<void> _choose(ArtworkResult result) async {
@@ -111,9 +138,7 @@ class _EditTrackPageState extends State<EditTrackPage> {
   Future<void> _save() async {
     if (_saving) return;
     setState(() => _saving = true);
-    final artwork = _removed
-        ? const <int>[]
-        : _artwork;
+    final artwork = _removed ? const <int>[] : _artwork;
     final saved = await widget.library.editTrack(
       track: widget.track,
       title: _title.text,
@@ -209,6 +234,10 @@ class _EditTrackPageState extends State<EditTrackPage> {
             const SizedBox(height: 16),
             const Center(child: CircularProgressIndicator()),
           ],
+          if (_searchMessage != null) ...[
+            const SizedBox(height: 16),
+            Text(_searchMessage!, textAlign: TextAlign.center),
+          ],
           if (_results.isNotEmpty) ...[
             const SizedBox(height: 18),
             const Text(
@@ -257,7 +286,11 @@ class _EditTrackPageState extends State<EditTrackPage> {
           const SizedBox(height: 18),
           _Field(label: 'Album', controller: _album),
           const SizedBox(height: 18),
-          _Field(label: 'Year', controller: _year, keyboardType: TextInputType.number),
+          _Field(
+            label: 'Year',
+            controller: _year,
+            keyboardType: TextInputType.number,
+          ),
           const SizedBox(height: 28),
           if (_saving) const LinearProgressIndicator(),
         ],
