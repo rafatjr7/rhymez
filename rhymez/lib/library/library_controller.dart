@@ -14,10 +14,7 @@ import 'library_repository.dart';
 
 /// Drives the library screen.
 class LibraryController extends ChangeNotifier {
-  LibraryController({
-    required this.repository,
-    required this.importService,
-  });
+  LibraryController({required this.repository, required this.importService});
 
   final LibraryRepository repository;
   final ImportService importService;
@@ -96,6 +93,7 @@ class LibraryController extends ChangeNotifier {
   }
 
   Timer? _pollTimer;
+  Timer? _lyricsRetryTimer;
 
   /// The app's documents directory, where everything lives.
   String get documentsPath => importService.documentsDirectory.path;
@@ -159,7 +157,11 @@ class LibraryController extends ChangeNotifier {
     required String title,
     String? album,
   }) {
-    return importService.searchArtwork(artist: artist, title: title, album: album);
+    return importService.searchArtwork(
+      artist: artist,
+      title: title,
+      album: album,
+    );
   }
 
   /// Looks for files dropped into the documents folder.
@@ -175,11 +177,18 @@ class LibraryController extends ChangeNotifier {
   void startPolling({Duration interval = const Duration(seconds: 5)}) {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(interval, (_) => scanDocuments());
+    _lyricsRetryTimer?.cancel();
+    _lyricsRetryTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => enrichMissing(),
+    );
   }
 
   void stopPolling() {
     _pollTimer?.cancel();
     _pollTimer = null;
+    _lyricsRetryTimer?.cancel();
+    _lyricsRetryTimer = null;
   }
 
   Future<List<LibraryTrack>> tracksByArtist(String artistKey) =>
@@ -195,6 +204,7 @@ class LibraryController extends ChangeNotifier {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _lyricsRetryTimer?.cancel();
     super.dispose();
   }
 }

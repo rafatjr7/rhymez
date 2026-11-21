@@ -1,6 +1,8 @@
 /// Every query the library screen makes.
 library;
 
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import 'package:alaa_core/alaa_core.dart';
@@ -31,6 +33,94 @@ class LibraryRepository {
       'key': key,
       'value': value,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  /// Requeue old failed lyric lookups once when installing the retry policy.
+  /// Existing lyrics and metadata are left intact.
+  Future<int> prepareLyricsRetries() async {
+    if (await readPreference('lyrics_retry_policy') == '1') return 0;
+    return _db.transaction<int>((txn) async {
+      var changed = 0;
+      final cached = await txn.query(
+        'track',
+        columns: ['id', 'lyrics'],
+        where: "lyricsSource = 'lyrics_ovh' AND lyrics IS NOT NULL",
+      );
+      for (final row in cached) {
+        final raw = row['lyrics'] as String;
+        try {
+          final data = jsonDecode(raw);
+          if (data is Map &&
+              data.length == 1 &&
+              data['lyrics'] is String &&
+              (data['lyrics'] as String).trim().isNotEmpty) {
+            changed += await txn.update(
+              'track',
+              {'lyrics': (data['lyrics'] as String).trim()},
+              where: 'id = ?',
+              whereArgs: [row['id']],
+            );
+          }
+        } on FormatException {
+          /* already plain lyrics */
+        }
+      }
+      changed += await txn.update('track', {
+        'enrichmentTried': 0,
+      }, where: "lyrics IS NULL OR TRIM(lyrics) = ''");
+      await txn.insert('library_preference', {
+        'key': 'lyrics_retry_policy',
+        'value': '1',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      return changed;
+    });
+  }
+
+  Future<void> setLyricsRetryAfter(String id, DateTime? notBefore) async {
+    final key = 'lyrics_retry_after:$id';
+    if (notBefore == null) {
+      await _db.delete(
+        'library_preference',
+        where: 'key = ?',
+        whereArgs: [key],
+      );
+    } else {
+      await writePreference(key, notBefore.millisecondsSinceEpoch.toString());
+    }
+  }
+
+  /// Update only lookup fields: do not replace featured-artist relationships or
+  /// overwrite a metadata edit made while the network request was in flight.
+  Future<bool> updateEnrichment(LibraryTrack track) async {
+    final where = <String>['id = ?'];
+    final args = <Object>[track.id];
+    for (final entry in <String, Object?>{
+      'title': track.title,
+      'artist': track.artist,
+      'album': track.album,
+      'durationMs': track.durationMs,
+    }.entries) {
+      if (entry.value == null) {
+        where.add('${entry.key} IS NULL');
+      } else {
+        where.add('${entry.key} = ?');
+        args.add(entry.value!);
+      }
+    }
+    final changed = await _db.update(
+      'track',
+      {
+        'artworkPath': track.artworkPath,
+        'lyrics': track.lyrics,
+        'lyricsSynced': track.lyricsSynced ? 1 : 0,
+        'lyricsSource': track.lyricsSource,
+        'lyricsPath': track.lyricsPath,
+        'enrichmentTried': track.enrichmentTried ? 1 : 0,
+      },
+      where: where.join(' AND '),
+      whereArgs: args,
+    );
+    return changed > 0;
   }
 
   /// Inserts or replaces a track, and the artists it belongs to.
@@ -67,16 +157,12 @@ class LibraryRepository {
     for (final name in featured) {
       final key = artistGroupKey(name);
       if (key.isEmpty || key == primaryKey) continue;
-      await _db.insert(
-        'track_artist',
-        {
-          'trackId': track.id,
-          'artistKey': key,
-          'artistName': name,
-          'isPrimary': 0,
-        },
-        conflictAlgorithm: ConflictAlgorithm.ignore,
-      );
+      await _db.insert('track_artist', {
+        'trackId': track.id,
+        'artistKey': key,
+        'artistName': name,
+        'isPrimary': 0,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
     }
   }
 
@@ -214,12 +300,23 @@ class LibraryRepository {
   }
 
   /// The tracks that are still missing artwork or lyrics.
-  Future<List<LibraryTrack>> pendingEnrichment({int limit = 25}) async {
-    final rows = await _db.query(
-      'track',
-      where: 'enrichmentTried = 0 AND (artworkPath IS NULL OR lyrics IS NULL)',
-      orderBy: 'addedAt',
-      limit: limit,
+  Future<List<LibraryTrack>> pendingEnrichment({
+    int limit = 25,
+    DateTime? now,
+  }) async {
+    // Filter deferred tracks before LIMIT so they cannot starve later imports.
+    final rows = await _db.rawQuery(
+      '''
+      SELECT t.* FROM track t
+      LEFT JOIN library_preference retry
+        ON retry.key = 'lyrics_retry_after:' || t.id
+      WHERE t.enrichmentTried = 0
+        AND (t.artworkPath IS NULL OR t.lyrics IS NULL OR TRIM(t.lyrics) = '')
+        AND (retry.value IS NULL OR CAST(retry.value AS INTEGER) <= ?)
+      ORDER BY t.addedAt
+      LIMIT ?
+    ''',
+      [(now ?? DateTime.now()).millisecondsSinceEpoch, limit],
     );
     return rows.map(LibraryTrack.fromRow).toList();
   }

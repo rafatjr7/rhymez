@@ -29,10 +29,12 @@ class ImportService {
     LyricsClient? lyricsClient,
     AudioConverter? converter,
     TagWriter? tagWriter,
+    DateTime Function()? now,
   }) : artworkClient = artworkClient ?? ArtworkClient(),
        lyricsClient = lyricsClient ?? LyricsClient(),
        converter = converter ?? AudioConverter(),
-       tagWriter = tagWriter ?? TagWriter();
+       tagWriter = tagWriter ?? TagWriter(),
+       _now = now ?? DateTime.now;
 
   final LibraryRepository repository;
   final TagReader tagReader;
@@ -41,6 +43,9 @@ class ImportService {
   final LyricsClient lyricsClient;
   final AudioConverter converter;
   final TagWriter tagWriter;
+  final DateTime Function() _now;
+  Future<int>? _enrichmentInProgress;
+  DateTime? _lyricsServiceRetryAfter;
 
   static const Set<String> audioExtensions = {
     'mp3',
@@ -180,7 +185,7 @@ class ImportService {
     if (lyricsName != null) {
       final lyricFile = File(p.join(file.parent.path, lyricsName));
       try {
-        final text = await lyricFile.readAsString();
+        final text = _unwrapLegacyLyrics(await lyricFile.readAsString());
         final document = parseLrc(text);
         lyrics = text;
         lyricsSynced = document.isSynced;
@@ -238,13 +243,17 @@ class ImportService {
       lyrics: lyrics,
       matchConfidence: read.confidence,
       needsReview: read.confidence < MatchResult.reviewThreshold,
-      enrichmentTried: metadataChanged ? false : (existing?.enrichmentTried ?? false),
-      addedAt: existing?.addedAt ?? DateTime.now().millisecondsSinceEpoch / 1000,
+      enrichmentTried: metadataChanged
+          ? false
+          : (existing?.enrichmentTried ?? false),
+      addedAt:
+          existing?.addedAt ?? DateTime.now().millisecondsSinceEpoch / 1000,
       lastPlayedAt: existing?.lastPlayedAt,
       playCount: existing?.playCount ?? 0,
     );
 
     await repository.upsert(track, featured: read.featuredArtists);
+    if (metadataChanged) await repository.setLyricsRetryAfter(track.id, null);
     return track;
   }
 
@@ -273,9 +282,7 @@ class ImportService {
     final newArtist = _cleanOrNull(artist);
     final newAlbum = _cleanOrNull(album);
 
-    final parts = newArtist == null
-        ? null
-        : splitFeaturedArtists(newArtist);
+    final parts = newArtist == null ? null : splitFeaturedArtists(newArtist);
     final primaryArtist = parts?.primary.isEmpty ?? true
         ? null
         : parts?.primary;
@@ -328,6 +335,7 @@ class ImportService {
     );
 
     await repository.upsert(edited, featured: featured);
+    await repository.setLyricsRetryAfter(edited.id, null);
     return edited;
   }
 
@@ -373,7 +381,7 @@ class ImportService {
   ///
   /// Nothing here is allowed to fail an import — a track with no artwork is
   /// still a track. The attempt is remembered, so a song that has no artwork
-  /// is not looked up again on every launch.
+  /// is not looked up on every poll. Temporary errors are retried later.
   Future<LibraryTrack?> enrich(LibraryTrack track) async {
     if (track.enrichmentTried) return track;
     if (!track.hasArtist && !track.hasTitle) {
@@ -388,18 +396,31 @@ class ImportService {
 
     artworkPath ??= await _fetchArtwork(track);
 
-    if (lyrics == null) {
-      final result = await lyricsClient.lookup(
+    var retryLyrics = false;
+    DateTime? lyricsRetryAfter;
+    if (lyrics == null || lyrics.trim().isEmpty) {
+      final outcome = await lyricsClient.lookupWithStatus(
         artist: track.displayArtist,
         title: track.displayTitle,
         album: track.album,
         duration: track.duration,
       );
+      final result = outcome.lyrics;
+      if (outcome.temporaryFailure || outcome.retryAfter.isNotEmpty) {
+        _lyricsServiceRetryAfter = _nextLyricsAttempt(outcome);
+        await repository.writePreference(
+          'lyrics_service_retry_after',
+          _lyricsServiceRetryAfter!.millisecondsSinceEpoch.toString(),
+        );
+      }
       if (result != null) {
         lyrics = result.text;
         lyricsSynced = result.synced;
         lyricsSource = result.sourceName;
         lyricsPath = await _writeLyricsBeside(track, result);
+      } else if (!outcome.instrumental) {
+        retryLyrics = true;
+        lyricsRetryAfter = _nextLyricsAttempt(outcome);
       }
     }
 
@@ -409,21 +430,84 @@ class ImportService {
       lyricsSynced: lyricsSynced,
       lyricsSource: lyricsSource,
       lyricsPath: lyricsPath,
-      enrichmentTried: true,
+      enrichmentTried: !retryLyrics,
     );
-    await repository.upsert(enriched);
+    if (!await repository.updateEnrichment(enriched)) {
+      return repository.trackById(track.id);
+    }
+    await repository.setLyricsRetryAfter(track.id, lyricsRetryAfter);
     return enriched;
   }
 
   /// Enriches every track that is still missing artwork or lyrics.
-  Future<int> enrichPending({int limit = 25}) async {
-    final pending = await repository.pendingEnrichment(limit: limit);
-    var enriched = 0;
+  Future<int> enrichPending({int limit = 25}) {
+    return _enrichmentInProgress ??= _enrichPending(
+      limit: limit,
+    ).whenComplete(() => _enrichmentInProgress = null);
+  }
+
+  Future<int> _enrichPending({required int limit}) async {
+    final recovered = await repository.prepareLyricsRetries();
+    final saved = int.tryParse(
+      await repository.readPreference('lyrics_service_retry_after') ?? '',
+    );
+    _lyricsServiceRetryAfter = saved == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(saved);
+    if (_lyricsServiceRetryAfter?.isAfter(_now()) ?? false) return recovered;
+    final pending = await repository.pendingEnrichment(
+      limit: limit,
+      now: _now(),
+    );
+    var enriched = recovered;
     for (final track in pending) {
       final result = await enrich(track);
       if (result != null) enriched++;
+      // Honor service backoff for the whole batch, not just the failed song.
+      if (_lyricsServiceRetryAfter?.isAfter(_now()) ?? false) break;
     }
     return enriched;
+  }
+
+  DateTime _nextLyricsAttempt(LyricsLookupOutcome outcome) {
+    final now = _now();
+    var next = now.add(
+      outcome.temporaryFailure
+          ? const Duration(minutes: 5)
+          : const Duration(days: 1),
+    );
+    for (final header in outcome.retryAfter) {
+      DateTime? requested;
+      final seconds = int.tryParse(header.trim());
+      if (seconds != null && seconds >= 0) {
+        requested = now.add(Duration(seconds: seconds));
+      } else {
+        try {
+          requested = HttpDate.parse(header);
+        } catch (_) {
+          /* invalid header: use default */
+        }
+      }
+      if (requested != null && requested.isAfter(next)) next = requested;
+    }
+    return next;
+  }
+
+  /// Older versions wrote the entire lyrics.ovh JSON response to the sidecar.
+  /// Read that exact wrapper as lyrics without modifying the user's file.
+  static String _unwrapLegacyLyrics(String raw) {
+    try {
+      final data = jsonDecode(raw);
+      if (data is Map &&
+          data.length == 1 &&
+          data['lyrics'] is String &&
+          (data['lyrics'] as String).trim().isNotEmpty) {
+        return (data['lyrics'] as String).trim();
+      }
+    } on FormatException {
+      /* ordinary LRC/plain lyrics */
+    }
+    return raw;
   }
 
   Future<LibraryTrack> _markTried(LibraryTrack track) async {
@@ -503,9 +587,7 @@ class ImportService {
   }
 
   Future<String> _cacheArtwork(List<int> bytes) async {
-    final directory = Directory(
-      p.join(documentsDirectory.path, 'Artwork'),
-    );
+    final directory = Directory(p.join(documentsDirectory.path, 'Artwork'));
     if (!directory.existsSync()) {
       await directory.create(recursive: true);
     }
