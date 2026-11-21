@@ -43,6 +43,7 @@ dependencies:
   path: ^1.9.1
   ffmpeg_kit_flutter_new_audio: ^2.5.8
   audiotags: 1.4.2
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:
@@ -103,5 +104,6 @@ flutter_launcher_icons:
   android: false
   ios: true
   image_path: "assets/icon/rhymez_icon.png"
+  image_path_ios_dark_transparent: "assets/icon/rhymez_icon_dark.png"
   remove_alpha_ios: true
   background_color_ios: "#FF2D55"

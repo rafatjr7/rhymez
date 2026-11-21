@@ -17,6 +17,7 @@ import '../converter/audio_converter.dart';
 import 'library_models.dart';
 import 'library_repository.dart';
 import 'tag_reader.dart';
+import 'tag_writer.dart';
 
 /// Imports files into the library.
 class ImportService {
@@ -27,9 +28,11 @@ class ImportService {
     ArtworkClient? artworkClient,
     LyricsClient? lyricsClient,
     AudioConverter? converter,
+    TagWriter? tagWriter,
   }) : artworkClient = artworkClient ?? ArtworkClient(),
        lyricsClient = lyricsClient ?? LyricsClient(),
-       converter = converter ?? AudioConverter();
+       converter = converter ?? AudioConverter(),
+       tagWriter = tagWriter ?? TagWriter();
 
   final LibraryRepository repository;
   final TagReader tagReader;
@@ -37,6 +40,7 @@ class ImportService {
   final ArtworkClient artworkClient;
   final LyricsClient lyricsClient;
   final AudioConverter converter;
+  final TagWriter tagWriter;
 
   static const Set<String> audioExtensions = {
     'mp3',
@@ -244,6 +248,94 @@ class ImportService {
     return track;
   }
 
+  /// Saves the details of a track: its name, its artists, its album and its
+  /// cover.
+  ///
+  /// The edit is written into the file itself, so it survives a re-read and
+  /// travels with the song to any other player. The index is updated to
+  /// match, and the artists are re-split the same way the importer splits
+  /// them.
+  ///
+  /// [artwork] is the new cover: null keeps the one the track has, an empty
+  /// list takes it away.
+  Future<LibraryTrack?> editTrack({
+    required LibraryTrack track,
+    String? title,
+    String? artist,
+    String? album,
+    int? year,
+    List<int>? artwork,
+  }) async {
+    final file = File(p.join(documentsDirectory.path, track.relPath));
+    if (!file.existsSync()) return null;
+
+    final newTitle = _cleanOrNull(title);
+    final newArtist = _cleanOrNull(artist);
+    final newAlbum = _cleanOrNull(album);
+
+    final parts = newArtist == null
+        ? null
+        : splitFeaturedArtists(newArtist);
+    final primaryArtist = parts?.primary.isEmpty ?? true
+        ? null
+        : parts?.primary;
+    final featured = parts?.featured ?? const <String>[];
+
+    final written = await tagWriter.write(
+      path: file.path,
+      title: newTitle,
+      artist: newArtist,
+      album: newAlbum,
+      year: year,
+      artwork: artwork,
+    );
+    if (!written) return null;
+
+    var artworkPath = track.artworkPath;
+    if (artwork != null) {
+      artworkPath = artwork.isEmpty ? null : await _cacheArtwork(artwork);
+    }
+
+    final stat = file.statSync();
+    final edited = LibraryTrack(
+      id: track.id,
+      relPath: track.relPath,
+      fileName: track.fileName,
+      ext: track.ext,
+      sizeBytes: stat.size,
+      mtime: stat.modified.millisecondsSinceEpoch / 1000,
+      durationMs: track.durationMs,
+      artist: newArtist,
+      album: newAlbum,
+      title: newTitle,
+      artistKey: primaryArtist == null ? null : artistGroupKey(primaryArtist),
+      primaryArtist: primaryArtist,
+      parseVersion: metadataVersion,
+      year: year ?? track.year,
+      trackNo: track.trackNo,
+      genre: track.genre,
+      artworkPath: artworkPath,
+      lyricsSource: track.lyricsSource,
+      lyricsSynced: track.lyricsSynced,
+      lyricsPath: track.lyricsPath,
+      lyrics: track.lyrics,
+      matchConfidence: 1,
+      needsReview: false,
+      enrichmentTried: track.hasLyrics && artworkPath == null,
+      addedAt: track.addedAt,
+      lastPlayedAt: track.lastPlayedAt,
+      playCount: track.playCount,
+    );
+
+    await repository.upsert(edited, featured: featured);
+    return edited;
+  }
+
+  static String? _cleanOrNull(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
   /// Turns a music video into an MP3 and removes the video.
   ///
   /// Returns the MP3, or null when the conversion failed — in which case the
@@ -348,17 +440,49 @@ class ImportService {
       if (track.hasArtist) track.displayArtist,
     ];
     for (final artist in artists.toSet()) {
-      final result = await artworkClient.lookup(
-        artist: artist,
-        title: track.displayTitle,
-        album: track.album,
-      );
-      if (result == null) continue;
-      final bytes = await artworkClient.download(result.artworkUrl);
+      final hit = await _bestArtwork(track, artist);
+      if (hit == null) continue;
+      final bytes = await artworkClient.download(hit.artworkUrl);
       if (bytes == null) continue;
       return _cacheArtwork(bytes);
     }
     return null;
+  }
+
+  /// The cover that belongs to this song.
+  ///
+  /// A search by name returns the neighbourhood, not the address: the live
+  /// take, the remix, the song of the same name by somebody else. The hit
+  /// whose artist and title line up with the track wins; the search's own
+  /// order is only used when nothing lines up, because a cover is better than
+  /// no cover.
+  Future<ArtworkResult?> _bestArtwork(LibraryTrack track, String artist) async {
+    final hits = await artworkClient.lookupAll(
+      artist: artist,
+      title: track.displayTitle,
+      album: track.album,
+    );
+    if (hits.isEmpty) return null;
+    for (final hit in hits) {
+      if (songMatches(
+        artist: artist,
+        title: track.displayTitle,
+        hitArtist: hit.artistName,
+        hitTitle: hit.trackName,
+      )) {
+        return hit;
+      }
+    }
+    return hits.first;
+  }
+
+  /// The covers a search finds for a track, for the user to choose from.
+  Future<List<ArtworkResult>> searchArtwork({
+    required String artist,
+    required String title,
+    String? album,
+  }) {
+    return artworkClient.lookupAll(artist: artist, title: title, album: album);
   }
 
   /// Writes the lyrics next to the audio, so the match survives and other

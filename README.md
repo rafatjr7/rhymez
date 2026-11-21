@@ -116,6 +116,19 @@ under the first artist, the others are listed as featured, and each of them gets
 
 Artwork and lyrics are looked up under the first artist, which is how the song is known everywhere.
 
+## Editing a track
+
+Tap the ⋯ on any song → **Edit details**. You can change:
+
+- **the name**, the **artist**, the **album** and the **year**
+- **the artists** — write them separated by commas and they are split the same
+  way the importer splits them, so every artist gets their page
+- **the cover** — search online and pick one of the covers that come back, or
+  choose a photo from your phone, or take the cover away
+
+The edit is written **into the file itself**, not just into the app's index. It
+survives a re-read, and the song carries it to any other player.
+
 ## Where artwork and lyrics come from
 
 For every imported track, in order, first hit wins:

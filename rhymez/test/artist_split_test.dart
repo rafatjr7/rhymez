@@ -34,25 +34,35 @@ class FixedTagReader extends TagReader {
 
 class RecordingArtworkClient extends ArtworkClient {
   final List<String> asked = [];
+  String? chosen;
 
   @override
-  Future<ArtworkResult?> lookup({
+  Future<List<ArtworkResult>> lookupAll({
     required String artist,
     required String title,
     String? album,
   }) async {
     asked.add(artist);
-    if (artist != 'Jazeek') return null;
-    return const ArtworkResult(
-      artworkUrl: 'https://example.test/cover.jpg',
-      artistName: 'Jazeek',
-      trackName: 'Bla Bla',
-    );
+    if (artist != 'Jazeek') return const [];
+    return const [
+      ArtworkResult(
+        artworkUrl: 'https://example.test/live.jpg',
+        artistName: 'Jazeek',
+        trackName: 'Bla Bla (Live)',
+      ),
+      ArtworkResult(
+        artworkUrl: 'https://example.test/cover.jpg',
+        artistName: 'Jazeek',
+        trackName: 'Bla Bla',
+      ),
+    ];
   }
 
   @override
-  Future<Uint8List?> download(String artworkUrl) async =>
-      Uint8List.fromList([1, 2, 3, 4]);
+  Future<Uint8List?> download(String artworkUrl) async {
+    chosen = artworkUrl;
+    return Uint8List.fromList([1, 2, 3, 4]);
+  }
 }
 
 Future<Directory> _documents() async {
@@ -121,6 +131,26 @@ void main() {
     final enriched = await service.enrich(track!);
     expect(artwork.asked.first, 'Jazeek');
     expect(enriched!.artworkPath, isNotNull);
+  });
+
+  test('the cover of the right recording wins over the first hit', () async {
+    final dbRef = await _repository();
+    final repository = dbRef.repository;
+    final documents = await _documents();
+    final artwork = RecordingArtworkClient();
+    final service = ImportService(
+      repository: repository,
+      tagReader: FixedTagReader(artist: 'Jazeek', title: 'Bla Bla'),
+      documentsDirectory: documents,
+      artworkClient: artwork,
+    );
+
+    final file = File('${documents.path}/song.mp3');
+    await file.writeAsBytes([0, 1, 2, 3]);
+    final track = await service.importFile(file);
+
+    await service.enrich(track!);
+    expect(artwork.chosen, 'https://example.test/cover.jpg');
   });
 
   test('a track read under older rules is read again', () async {

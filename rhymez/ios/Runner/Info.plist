@@ -36,6 +36,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Rhymez uses your local network to send music from your computer to this device.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Rhymez uses a photo from your library when you choose one as a song's cover.</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

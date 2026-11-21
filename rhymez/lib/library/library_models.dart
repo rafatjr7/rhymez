@@ -134,6 +134,10 @@ class LibraryTrack {
 
   /// A copy with some fields changed.
   LibraryTrack copyWith({
+    String? title,
+    String? artist,
+    String? album,
+    int? year,
     String? artworkPath,
     String? lyricsSource,
     bool? lyricsSynced,
@@ -142,6 +146,7 @@ class LibraryTrack {
     double? matchConfidence,
     bool? needsReview,
     bool? enrichmentTried,
+    String? artistKey,
     String? primaryArtist,
     int? parseVersion,
   }) {
@@ -153,13 +158,13 @@ class LibraryTrack {
       sizeBytes: sizeBytes,
       mtime: mtime,
       durationMs: durationMs,
-      artist: artist,
-      album: album,
-      title: title,
-      artistKey: artistKey,
+      artist: artist ?? this.artist,
+      album: album ?? this.album,
+      title: title ?? this.title,
+      artistKey: artistKey ?? this.artistKey,
       primaryArtist: primaryArtist ?? this.primaryArtist,
       parseVersion: parseVersion ?? this.parseVersion,
-      year: year,
+      year: year ?? this.year,
       trackNo: trackNo,
       genre: genre,
       artworkPath: artworkPath ?? this.artworkPath,

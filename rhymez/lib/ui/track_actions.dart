@@ -4,6 +4,7 @@ import '../library/library_controller.dart';
 import '../library/library_models.dart';
 import '../player/player_controller.dart';
 import 'artist_page.dart';
+import 'edit_track_page.dart';
 
 void openTrackArtist(
   BuildContext context,
@@ -169,6 +170,12 @@ Future<void> showTrackActions(
             title: const Text('Add to playlist'),
             onTap: () => Navigator.pop(sheetContext, 'playlist'),
           ),
+          ListTile(
+            leading: const Icon(Icons.edit_outlined),
+            title: const Text('Edit details'),
+            subtitle: const Text('Name, artist, album and cover'),
+            onTap: () => Navigator.pop(sheetContext, 'edit'),
+          ),
           if (playlist != null)
             ListTile(
               leading: const Icon(Icons.playlist_remove),
@@ -196,5 +203,11 @@ Future<void> showTrackActions(
       await library.removeFromPlaylist(playlist!, track);
     case 'artist':
       openTrackArtist(context, library, player, track);
+    case 'edit':
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => EditTrackPage(library: library, track: track),
+        ),
+      );
   }
 }

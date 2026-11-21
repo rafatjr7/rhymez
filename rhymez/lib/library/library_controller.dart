@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:alaa_core/alaa_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
@@ -127,6 +128,38 @@ class LibraryController extends ChangeNotifier {
   Future<void> enrichMissing() async {
     final enriched = await importService.enrichPending();
     if (enriched > 0) await load();
+  }
+
+  /// Saves the details of a track — its name, its artists, its album and its
+  /// cover — and puts them in the file itself.
+  Future<bool> editTrack({
+    required LibraryTrack track,
+    String? title,
+    String? artist,
+    String? album,
+    int? year,
+    List<int>? artwork,
+  }) async {
+    final edited = await importService.editTrack(
+      track: track,
+      title: title,
+      artist: artist,
+      album: album,
+      year: year,
+      artwork: artwork,
+    );
+    if (edited == null) return false;
+    await load();
+    return true;
+  }
+
+  /// The covers a search finds for a track, for the user to choose from.
+  Future<List<ArtworkResult>> searchArtwork({
+    required String artist,
+    required String title,
+    String? album,
+  }) {
+    return importService.searchArtwork(artist: artist, title: title, album: album);
   }
 
   /// Looks for files dropped into the documents folder.
