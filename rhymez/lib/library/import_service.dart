@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:alaa_core/alaa_core.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 
 import '../converter/audio_converter.dart';
@@ -126,6 +127,98 @@ class ImportService {
     return imported;
   }
 
+  /// Removes the tracks whose files are gone.
+  ///
+  /// A file the user deletes in the Files app must leave the library too,
+  /// otherwise the song stays in the list forever, with no way to play it and
+  /// a second copy appearing when the same song is imported again.
+  Future<int> purgeMissing() async {
+    final tracks = await repository.allTracks();
+    var removed = 0;
+    for (final track in tracks) {
+      final file = File(p.join(documentsDirectory.path, track.relPath));
+      if (file.existsSync()) continue;
+      await repository.delete(track.id);
+      removed++;
+    }
+    return removed;
+  }
+
+  /// Deletes a track.
+  ///
+  /// With [deleteFile] the file goes too; without it only the library's copy
+  /// of it goes, and the music stays on the phone.
+  Future<bool> deleteTrack(LibraryTrack track, {bool deleteFile = true}) async {
+    if (deleteFile) {
+      final file = File(p.join(documentsDirectory.path, track.relPath));
+      try {
+        if (file.existsSync()) await file.delete();
+      } catch (_) {
+        // A file that will not go stays on the phone; the row goes anyway.
+      }
+    }
+    await repository.delete(track.id);
+    return true;
+  }
+
+  /// Fills in the length of the tracks whose tags did not carry one.
+  ///
+  /// The file itself knows how long it is, so the player is asked to open it
+  /// and measure. A file the player cannot decode is left alone.
+  Future<int> fillMissingDurations({int limit = 25}) async {
+    final pending = await repository.pendingDurations(limit: limit);
+    if (pending.isEmpty) return 0;
+    var filled = 0;
+    final player = AudioPlayer();
+    try {
+      for (final track in pending) {
+        final file = File(p.join(documentsDirectory.path, track.relPath));
+        if (!file.existsSync()) continue;
+        try {
+          final duration = await player.setFilePath(file.path);
+          if (duration == null) continue;
+          await repository.updateDuration(track.id, duration.inMilliseconds);
+          filled++;
+        } catch (_) {
+          // A file the player cannot open keeps no length.
+        }
+      }
+    } finally {
+      await player.dispose();
+    }
+    return filled;
+  }
+
+  /// Empties the cover cache.
+  ///
+  /// The cached covers are gone, and the tracks that used them look again, so
+  /// the library ends up with fresh covers rather than with none.
+  Future<int> clearArtworkCache() async {
+    final directory = Directory(p.join(documentsDirectory.path, 'Artwork'));
+    var cleared = 0;
+    if (directory.existsSync()) {
+      try {
+        for (final entity in directory.listSync()) {
+          try {
+            entity.deleteSync();
+            cleared++;
+          } catch (_) {
+            // A file that will not go simply stays.
+          }
+        }
+      } catch (_) {
+        // A directory that cannot be listed cannot be emptied.
+      }
+    }
+
+    for (final track in await repository.allTracks()) {
+      final path = track.artworkPath;
+      if (path == null || !path.startsWith('Artwork/')) continue;
+      await repository.clearArtwork(track.id);
+    }
+    return cleared;
+  }
+
   /// Indexes one audio file, pairing it with the lyrics and poster that share
   /// its name.
   ///
@@ -151,6 +244,9 @@ class ImportService {
     if (videoExtensions.contains(_extensionOf(fileName))) {
       final converted = await _convertVideo(file, read);
       if (converted != null) {
+        // The video is gone now, so its row goes with it. Otherwise the song
+        // would be in the library twice: once as the video, once as the song.
+        await repository.deleteByRelPath(relPath);
         file = converted;
         fileName = p.basename(file.path);
         relPath = p.relative(file.path, from: documentsDirectory.path);
@@ -342,6 +438,53 @@ class ImportService {
   static String? _cleanOrNull(String? value) {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  /// Cuts a piece out of a track and keeps it as a new song.
+  ///
+  /// The cut is written next to the original as an MP3, with the tags and the
+  /// cover of the song it came from, and it is indexed as a song of its own.
+  /// The original is left alone.
+  Future<LibraryTrack?> trimTrack({
+    required LibraryTrack track,
+    required Duration start,
+    required Duration end,
+  }) async {
+    final source = File(p.join(documentsDirectory.path, track.relPath));
+    if (!source.existsSync()) return null;
+
+    final outputPath = AudioConverter.trimmedPathFor(source.path);
+    final artwork = track.artworkPath == null
+        ? null
+        : p.join(documentsDirectory.path, track.artworkPath!);
+
+    final result = await converter.trim(
+      source.path,
+      outputPath: outputPath,
+      start: start,
+      end: end,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      trackNumber: track.trackNo,
+      artworkPath: artwork != null && File(artwork).existsSync()
+          ? artwork
+          : null,
+    );
+    if (!result.ok) return null;
+
+    final cut = await importFile(File(result.outputPath));
+    if (cut == null) return null;
+
+    final named = cut.copyWith(
+      title: track.title == null ? 'Cut' : '${track.title} (cut)',
+      parseVersion: metadataVersion,
+    );
+    final parts = named.artist == null
+        ? null
+        : splitFeaturedArtists(named.artist!);
+    await repository.upsert(named, featured: parts?.featured ?? const []);
+    return named;
   }
 
   /// Turns a music video into an MP3 and removes the video.

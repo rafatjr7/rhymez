@@ -5,9 +5,71 @@ import '../library/library_controller.dart';
 import '../library/library_models.dart';
 import '../player/player_controller.dart';
 import 'artwork_image.dart';
+import 'artwork_palette.dart';
 import 'rhymez_theme.dart';
 import 'track_actions.dart';
 import 'track_tile.dart';
+
+/// The player's background, in the colour of the cover.
+///
+/// The colour is read from the cover itself, so every song is played in its
+/// own light. When there is no cover — or the cover cannot be read — the
+/// player keeps its dark wine background.
+class AdaptiveArtworkBackground extends StatefulWidget {
+  const AdaptiveArtworkBackground({
+    super.key,
+    required this.path,
+    required this.child,
+  });
+
+  final String? path;
+  final Widget child;
+
+  @override
+  State<AdaptiveArtworkBackground> createState() =>
+      _AdaptiveArtworkBackgroundState();
+}
+
+class _AdaptiveArtworkBackgroundState
+    extends State<AdaptiveArtworkBackground> {
+  Color? _tint;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdaptiveArtworkBackground oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) _load();
+  }
+
+  Future<void> _load() async {
+    final color = await ArtworkPalette.dominant(widget.path);
+    if (!mounted) return;
+    setState(() {
+      _tint = color == null ? null : ArtworkPalette.backgroundFor(color);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = _tint;
+    if (tint == null) return widget.child;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [tint, const Color(0xFF210D18)],
+        ),
+      ),
+      child: widget.child,
+    );
+  }
+}
 
 class NowPlayingPage extends StatelessWidget {
   const NowPlayingPage({
@@ -53,9 +115,11 @@ class NowPlayingPage extends StatelessWidget {
         ),
         body: track == null
             ? const Center(child: Text('Choose a song from your library'))
-            : SafeArea(
-                top: false,
-                child: LayoutBuilder(
+            : AdaptiveArtworkBackground(
+                path: library.resolve(track.artworkPath),
+                child: SafeArea(
+                  top: false,
+                  child: LayoutBuilder(
                   builder: (context, constraints) {
                     final width = constraints.maxWidth > 520
                         ? 520.0
@@ -351,6 +415,7 @@ class NowPlayingPage extends StatelessWidget {
                       ),
                     );
                   },
+                  ),
                 ),
               ),
       );

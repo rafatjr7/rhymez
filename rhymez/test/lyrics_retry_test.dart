@@ -9,7 +9,7 @@ import 'package:rhymez/library/library_database.dart';
 import 'package:rhymez/library/library_models.dart';
 import 'package:rhymez/library/library_repository.dart';
 import 'package:rhymez/library/tag_reader.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'test_database.dart';
 
 class StubLyrics extends LyricsClient {
   StubLyrics(this.responses, {this.beforeResponse});
@@ -52,11 +52,8 @@ LibraryTrack track(String id, {bool tried = false, String? lyrics}) =>
     );
 
 Future<({LibraryRepository repo, Directory docs})> setup() async {
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfiNoIsolate;
-  final db = await openDatabase(inMemoryDatabasePath);
+  final db = await openTestDatabase();
   await LibraryDatabase.createSchema(db);
-  addTearDown(db.close);
   final docs = await Directory.systemTemp.createTemp('rhymez-lyrics-');
   addTearDown(() => docs.delete(recursive: true));
   return (repo: LibraryRepository(LibraryDatabase(db)), docs: docs);
@@ -255,3 +252,4 @@ void main() {
     expect(imports.calls, 1);
   });
 }
+

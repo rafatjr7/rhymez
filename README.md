@@ -129,6 +129,30 @@ Tap the ⋯ on any song → **Edit details**. You can change:
 The edit is written **into the file itself**, not just into the app's index. It
 survives a re-read, and the song carries it to any other player.
 
+## Choosing, deleting and cutting songs
+
+- **Choose several songs** — press and hold a song in the library. A bar
+  appears at the bottom: send them to a playlist, or delete them all at once.
+- **Delete a song** — the ⋯ menu → **Delete song** takes the file with it;
+  **Remove from library** leaves the music on the phone.
+- **A file you delete in the Files app leaves the library by itself.** The
+  scanner notices that the file is gone and lets the song go, so the same song
+  never shows up twice.
+- **Cut a song** — the edit page → **Cut this song**. Pick where the song
+  starts and where it ends, and the piece is saved as a new MP3 next to the
+  original, with the same tags and cover. The original stays as it is.
+
+## The player wears the colour of the cover
+
+The full-screen player reads the colour out of the cover and plays the song
+in it — a deep, quiet version of it, so the text still reads well. No cover,
+no colour: the player keeps its dark wine background.
+
+## Freeing space
+
+**Imports → Storage → Clear cover cache** empties the covers Rhymez fetched,
+and the songs look theirs up again — fresh covers instead of no covers.
+
 ## Where artwork and lyrics come from
 
 For every imported track, in order, first hit wins:

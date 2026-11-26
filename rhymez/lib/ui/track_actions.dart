@@ -132,6 +132,81 @@ Future<void> choosePlaylist(
   }
 }
 
+/// Asks for a playlist: one that already exists, or a new one.
+Future<MusicPlaylist?> chooseOrCreatePlaylist(
+  BuildContext context,
+  LibraryController library,
+) async {
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    builder: (sheetContext) => SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+            child: Text(
+              'Add to playlist',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          for (final playlist in library.collections.playlists)
+            ListTile(
+              leading: const Icon(Icons.queue_music),
+              title: Text(playlist.name),
+              subtitle: Text(
+                '${library.playlistTracks(playlist).length} songs',
+              ),
+              onTap: () => Navigator.pop(sheetContext, playlist.id),
+            ),
+          ListTile(
+            leading: const Icon(Icons.add),
+            title: const Text('New playlist'),
+            onTap: () => Navigator.pop(sheetContext, 'new'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (!context.mounted || choice == null) return null;
+  if (choice == 'new') return createPlaylistDialog(context, library);
+  return library.collections.playlists
+      .where((item) => item.id == choice)
+      .firstOrNull;
+}
+
+/// Deletes a song: the file and the row, or only the row.
+Future<void> deleteTrack(
+  BuildContext context,
+  LibraryController library,
+  LibraryTrack track, {
+  bool deleteFile = true,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(deleteFile ? 'Delete this song?' : 'Remove from library?'),
+      content: Text(
+        deleteFile
+            ? 'The file is deleted from this phone as well. This cannot be undone.'
+            : 'The song leaves your library, but the file stays on the phone.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: Text(deleteFile ? 'Delete' : 'Remove'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  await library.deleteTrack(track, deleteFile: deleteFile);
+}
+
 Future<void> showTrackActions(
   BuildContext context,
   LibraryController library,
@@ -176,6 +251,18 @@ Future<void> showTrackActions(
             subtitle: const Text('Name, artist, album and cover'),
             onTap: () => Navigator.pop(sheetContext, 'edit'),
           ),
+          ListTile(
+            leading: const Icon(Icons.delete_outline),
+            title: const Text('Delete song'),
+            subtitle: const Text('The file goes with it'),
+            onTap: () => Navigator.pop(sheetContext, 'delete'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.playlist_remove),
+            title: const Text('Remove from library'),
+            subtitle: const Text('The file stays on the phone'),
+            onTap: () => Navigator.pop(sheetContext, 'removeFromLibrary'),
+          ),
           if (playlist != null)
             ListTile(
               leading: const Icon(Icons.playlist_remove),
@@ -209,5 +296,9 @@ Future<void> showTrackActions(
           builder: (_) => EditTrackPage(library: library, track: track),
         ),
       );
+    case 'delete':
+      await deleteTrack(context, library, track);
+    case 'removeFromLibrary':
+      await deleteTrack(context, library, track, deleteFile: false);
   }
 }

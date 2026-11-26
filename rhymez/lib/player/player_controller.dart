@@ -38,6 +38,12 @@ class PlayerController extends ChangeNotifier {
   }
 
   void Function(LibraryTrack track)? onTrackStarted;
+
+  /// Called when the player knows how long a song is.
+  ///
+  /// The tags of a file do not always carry its length, but the file itself
+  /// does, and the library shows the time of every song it knows.
+  void Function(LibraryTrack track, Duration duration)? onDurationKnown;
   AudioPlayer get _audio => _player ??= _createPlayer();
 
   void _changed() {
@@ -60,6 +66,9 @@ class PlayerController extends ChangeNotifier {
       }),
       player.durationStream.listen((value) {
         duration = value ?? Duration.zero;
+        if (value != null && value > Duration.zero && current != null) {
+          onDurationKnown?.call(current!, value);
+        }
         _changed();
       }),
       player.currentIndexStream.listen((index) {
@@ -67,6 +76,7 @@ class PlayerController extends ChangeNotifier {
         final track = _queue[index];
         if (current?.id != track.id) onTrackStarted?.call(track);
         current = track;
+        if (duration > Duration.zero) onDurationKnown?.call(track, duration);
         _changed();
       }),
       player.errorStream.listen((_) {

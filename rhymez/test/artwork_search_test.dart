@@ -34,7 +34,7 @@ class SearchClient extends ArtworkClient {
 }
 
 Future<void> openEditor(WidgetTester tester, SearchClient client) async {
-  final fixture = await fixtures.buildLibrary();
+  final fixture = await fixtures.buildLibrary(tester);
   final library = LibraryController(
     repository: fixture.repository,
     importService: ImportService(

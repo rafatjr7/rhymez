@@ -166,6 +166,27 @@ class LibraryRepository {
     }
   }
 
+  /// Removes a track and the artists it belonged to.
+  Future<void> delete(String id) async {
+    await _db.delete('track_artist', where: 'trackId = ?', whereArgs: [id]);
+    await _db.delete('track', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Removes every track that points at [relPath].
+  ///
+  /// Used when a file is replaced by another one — a video turned into an
+  /// MP3, for instance — so the old file does not stay in the library.
+  Future<void> deleteByRelPath(String relPath) async {
+    final rows = await _db.query(
+      'track',
+      where: 'relPath = ?',
+      whereArgs: [relPath],
+    );
+    for (final row in rows) {
+      await delete(row['id']! as String);
+    }
+  }
+
   /// The whole library, ordered for display.
   Future<List<LibraryTrack>> allTracks() async {
     final rows = await _db.query(
@@ -297,6 +318,37 @@ class LibraryRepository {
       orderBy: 'artist COLLATE NOCASE, title COLLATE NOCASE',
     );
     return rows.map(LibraryTrack.fromRow).toList();
+  }
+
+  /// The tracks whose length the tags did not carry.
+  Future<List<LibraryTrack>> pendingDurations({int limit = 25}) async {
+    final rows = await _db.query(
+      'track',
+      where: 'durationMs IS NULL',
+      orderBy: 'addedAt',
+      limit: limit,
+    );
+    return rows.map(LibraryTrack.fromRow).toList();
+  }
+
+  /// Records the length of a track.
+  Future<void> updateDuration(String id, int durationMs) async {
+    await _db.update(
+      'track',
+      {'durationMs': durationMs},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// Takes the cached cover away from a track, so it looks again.
+  Future<void> clearArtwork(String id) async {
+    await _db.update(
+      'track',
+      {'artworkPath': null, 'enrichmentTried': 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   /// The tracks that are still missing artwork or lyrics.

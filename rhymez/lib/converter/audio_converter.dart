@@ -103,7 +103,115 @@ class AudioConverter {
     }
   }
 
+  /// Cuts a piece out of a file and writes it as an MP3.
+  ///
+  /// [start] and [end] are moments in the file. The cut keeps the tags of
+  /// the original, and the cover when one is given.
+  Future<ConversionResult> trim(
+    String inputPath, {
+    required String outputPath,
+    required Duration start,
+    required Duration end,
+    int bitrateKbps = 192,
+    String? title,
+    String? artist,
+    String? album,
+    int? trackNumber,
+    String? artworkPath,
+  }) async {
+    final length = end - start;
+    if (length <= Duration.zero) {
+      return ConversionResult(outputPath: outputPath, ok: false);
+    }
+
+    final arguments = <String>[
+      '-y',
+      '-ss',
+      _timestamp(start),
+      '-i',
+      inputPath,
+    ];
+
+    final hasArtwork = artworkPath != null && File(artworkPath).existsSync();
+    if (hasArtwork) {
+      arguments.addAll(['-i', artworkPath]);
+    }
+
+    arguments.addAll([
+      '-t',
+      _timestamp(length),
+      '-vn',
+      '-map_metadata',
+      '-1',
+      '-acodec',
+      'libmp3lame',
+      '-b:a',
+      '${bitrateKbps}k',
+      '-ar',
+      '44100',
+      '-ac',
+      '2',
+    ]);
+
+    if (hasArtwork) {
+      arguments.addAll([
+        '-map',
+        '1:v',
+        '-c:v',
+        'copy',
+        '-id3v2_version',
+        '3',
+        '-disposition:v',
+        'attached_pic',
+      ]);
+    }
+
+    if (title != null && title.isNotEmpty) {
+      arguments.addAll(['-metadata', 'title=$title']);
+    }
+    if (artist != null && artist.isNotEmpty) {
+      arguments.addAll(['-metadata', 'artist=$artist']);
+    }
+    if (album != null && album.isNotEmpty) {
+      arguments.addAll(['-metadata', 'album=$album']);
+    }
+    if (trackNumber != null) {
+      arguments.addAll(['-metadata', 'track=${trackNumber + 1}']);
+    }
+
+    arguments.add(outputPath);
+
+    try {
+      final session = await FFmpegKit.executeWithArguments(arguments);
+      final returnCode = await session.getReturnCode();
+      final ok =
+          ReturnCode.isSuccess(returnCode) && File(outputPath).existsSync();
+      return ConversionResult(outputPath: outputPath, ok: ok);
+    } catch (_) {
+      return ConversionResult(outputPath: outputPath, ok: false);
+    }
+  }
+
   /// The MP3 path for a source file, next to it.
   static String mp3PathFor(String sourcePath) =>
       p.join(p.dirname(sourcePath), '${p.basenameWithoutExtension(sourcePath)}.mp3');
+
+  /// The path of a trimmed copy, next to the original.
+  static String trimmedPathFor(String sourcePath) {
+    final directory = p.dirname(sourcePath);
+    final stem = p.basenameWithoutExtension(sourcePath);
+    var candidate = p.join(directory, '$stem (trimmed).mp3');
+    var counter = 2;
+    while (File(candidate).existsSync()) {
+      candidate = p.join(directory, '$stem (trimmed $counter).mp3');
+      counter++;
+    }
+    return candidate;
+  }
+
+  /// A moment as ffmpeg wants it.
+  static String _timestamp(Duration duration) {
+    final seconds = duration.inMilliseconds / 1000;
+    return seconds.toStringAsFixed(3);
+  }
 }

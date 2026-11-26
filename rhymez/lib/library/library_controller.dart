@@ -151,6 +151,22 @@ class LibraryController extends ChangeNotifier {
     return true;
   }
 
+  /// Cuts a piece out of a track and keeps it as a new song.
+  Future<LibraryTrack?> trimTrack({
+    required LibraryTrack track,
+    required Duration start,
+    required Duration end,
+  }) async {
+    final cut = await importService.trimTrack(
+      track: track,
+      start: start,
+      end: end,
+    );
+    if (cut == null) return null;
+    await load();
+    return cut;
+  }
+
   /// The covers a search finds for a track, for the user to choose from.
   Future<List<ArtworkResult>> searchArtwork({
     required String artist,
@@ -164,13 +180,46 @@ class LibraryController extends ChangeNotifier {
     );
   }
 
-  /// Looks for files dropped into the documents folder.
+  /// Looks for files dropped into the documents folder, and for files that
+  /// have gone away.
   Future<void> scanDocuments() async {
     final imported = await importService.scan();
-    if (imported > 0) {
+    final removed = await importService.purgeMissing();
+    if (imported > 0 || removed > 0) {
       await load();
-      unawaited(enrichMissing());
+      if (imported > 0) {
+        unawaited(enrichMissing());
+        unawaited(fillMissingDurations());
+      }
     }
+  }
+
+  /// Fills in the length of the tracks whose tags did not carry one.
+  Future<void> fillMissingDurations() async {
+    final filled = await importService.fillMissingDurations();
+    if (filled > 0) await load();
+  }
+
+  /// Deletes a track: the file and the row, or only the row.
+  Future<bool> deleteTrack(
+    LibraryTrack track, {
+    bool deleteFile = true,
+  }) async {
+    final deleted = await importService.deleteTrack(
+      track,
+      deleteFile: deleteFile,
+    );
+    if (!deleted) return false;
+    await load();
+    return true;
+  }
+
+  /// Empties the cover cache and lets the tracks that used it look again.
+  Future<int> clearArtworkCache() async {
+    final cleared = await importService.clearArtworkCache();
+    await load();
+    if (cleared > 0) unawaited(enrichMissing());
+    return cleared;
   }
 
   /// Watches the documents folder while the app is in front.

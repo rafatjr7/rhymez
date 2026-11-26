@@ -42,10 +42,15 @@ Future<void> main() async {
   );
   final player = PlayerController();
   player.onTrackStarted = (track) => repository.markPlayed(track.id);
+  player.onDurationKnown = (track, duration) async {
+    await repository.updateDuration(track.id, duration.inMilliseconds);
+    await library.load();
+  };
 
   await library.load();
   library.startPolling();
   unawaited(library.enrichMissing());
+  unawaited(library.fillMissingDurations());
 
   runApp(RhymezApp(library: library, player: player));
 }

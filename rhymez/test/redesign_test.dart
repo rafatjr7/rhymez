@@ -62,7 +62,7 @@ void main() {
   testWidgets('a song can be added to a new playlist through the UI', (
     tester,
   ) async {
-    final library = await fixtures.buildLibrary();
+    final library = await fixtures.buildLibrary(tester);
     final player = PreviewPlayer();
     addTearDown(player.dispose);
     await tester.pumpWidget(RhymezApp(library: library, player: player));
@@ -91,7 +91,7 @@ void main() {
     expect(find.text('Ya Salem'), findsNothing);
   });
   testWidgets('mini-player stays available on artist pages', (tester) async {
-    final library = await fixtures.buildLibrary();
+    final library = await fixtures.buildLibrary(tester);
     final player = PreviewPlayer();
     addTearDown(player.dispose);
     await player.playQueue(
@@ -112,7 +112,7 @@ void main() {
   testWidgets('library search filters locally by title and can be cleared', (
     tester,
   ) async {
-    final library = await fixtures.buildLibrary();
+    final library = await fixtures.buildLibrary(tester);
     final player = PreviewPlayer();
     addTearDown(player.dispose);
     await tester.pumpWidget(RhymezApp(library: library, player: player));
@@ -128,7 +128,7 @@ void main() {
   testWidgets('Imports explains the folder drop, never the playing screen', (
     tester,
   ) async {
-    final library = await fixtures.buildLibrary();
+    final library = await fixtures.buildLibrary(tester);
     final player = PreviewPlayer();
     addTearDown(player.dispose);
     await tester.pumpWidget(RhymezApp(library: library, player: player));
@@ -143,7 +143,7 @@ void main() {
   testWidgets('mini-player opens full player and returns to the previous tab', (
     tester,
   ) async {
-    final library = await fixtures.buildLibrary();
+    final library = await fixtures.buildLibrary(tester);
     final player = PreviewPlayer();
     addTearDown(player.dispose);
     await player.playQueue(
@@ -165,7 +165,7 @@ void main() {
   testWidgets(
     'favorite and playlist memberships survive controller reload and metadata replacement',
     (tester) async {
-      final library = await fixtures.buildLibrary();
+      final library = await fixtures.buildLibrary(tester);
       final track = library.tracks.first;
       await library.toggleFavorite(track);
       final playlist = await library.createPlaylist('Late nights');
@@ -202,7 +202,7 @@ void main() {
   );
 
   testWidgets('player controls and timer update visible state', (tester) async {
-    final library = await fixtures.buildLibrary();
+    final library = await fixtures.buildLibrary(tester);
     final player = PreviewPlayer();
     addTearDown(player.dispose);
     await player.playQueue(

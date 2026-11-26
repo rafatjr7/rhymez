@@ -7,7 +7,7 @@ import 'package:rhymez/library/import_service.dart';
 import 'package:rhymez/library/library_database.dart';
 import 'package:rhymez/library/library_repository.dart';
 import 'package:rhymez/library/tag_reader.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'test_database.dart';
 
 class FixedTagReader extends TagReader {
   FixedTagReader({required this.artist, required this.title});
@@ -72,10 +72,7 @@ Future<Directory> _documents() async {
 }
 
 Future<({LibraryRepository repository, Database db})> _repository() async {
-  sqfliteFfiInit();
-  databaseFactory = databaseFactoryFfiNoIsolate;
-  final db = await openDatabase(inMemoryDatabasePath);
-  addTearDown(db.close);
+  final db = await openTestDatabase();
   await LibraryDatabase.createSchema(db);
   return (repository: LibraryRepository(LibraryDatabase(db)), db: db);
 }
@@ -184,5 +181,6 @@ void main() {
     expect(reread.enrichmentTried, isFalse);
   });
 }
+
 
 

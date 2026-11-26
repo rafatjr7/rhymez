@@ -14,6 +14,24 @@ class ImportsPage extends StatefulWidget {
 }
 
 class _ImportsPageState extends State<ImportsPage> {
+  bool _clearing = false;
+
+  Future<void> _clearCache() async {
+    setState(() => _clearing = true);
+    final cleared = await widget.library.clearArtworkCache();
+    if (!mounted) return;
+    setState(() => _clearing = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          cleared == 0
+              ? 'The cover cache was already empty'
+              : 'Cleared $cleared covers',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: Listenable.merge([widget.library, widget.player]),
@@ -78,6 +96,28 @@ class _ImportsPageState extends State<ImportsPage> {
                   style: TextStyle(color: RhymezTheme.muted),
                 ),
               ),
+            ],
+            const SizedBox(height: 28),
+            const Divider(),
+            const SizedBox(height: 18),
+            const Text(
+              'Storage',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'The covers Rhymez fetched are kept on the phone so they show up at once. Clearing them frees the space, and the songs look their covers up again.',
+              style: TextStyle(color: RhymezTheme.muted, height: 1.5),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _clearing ? null : _clearCache,
+              icon: const Icon(Icons.cleaning_services_outlined),
+              label: const Text('Clear cover cache'),
+            ),
+            if (_clearing) ...[
+              const SizedBox(height: 14),
+              const LinearProgressIndicator(),
             ],
             if (widget.library.message != null) ...[
               const SizedBox(height: 16),

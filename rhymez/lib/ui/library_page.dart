@@ -26,6 +26,67 @@ class _LibraryPageState extends State<LibraryPage> {
   _Sort _sort = _Sort.title;
   bool _favoritesOnly = false;
 
+  /// The songs that are chosen, while several are being chosen.
+  final Set<String> _selected = {};
+
+  bool get _selectionMode => _selected.isNotEmpty;
+
+  void _toggleSelection(LibraryTrack track) {
+    setState(() {
+      if (!_selected.remove(track.id)) _selected.add(track.id);
+    });
+  }
+
+  void _clearSelection() => setState(_selected.clear);
+
+  List<LibraryTrack> get _selectedTracks => widget.library.tracks
+      .where((track) => _selected.contains(track.id))
+      .toList();
+
+  Future<void> _deleteSelected() async {
+    final tracks = _selectedTracks;
+    if (tracks.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Delete ${tracks.length} songs?'),
+        content: const Text(
+          'The files are deleted from this phone as well. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    for (final track in tracks) {
+      await widget.library.deleteTrack(track);
+    }
+    _clearSelection();
+  }
+
+  Future<void> _addSelectedToPlaylist() async {
+    final tracks = _selectedTracks;
+    if (tracks.isEmpty) return;
+    final playlist = await chooseOrCreatePlaylist(context, widget.library);
+    if (playlist == null) return;
+    for (final track in tracks) {
+      await widget.library.addToPlaylist(playlist, track);
+    }
+    _clearSelection();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Added ${tracks.length} songs to ${playlist.name}')),
+    );
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -237,20 +298,30 @@ class _LibraryPageState extends State<LibraryPage> {
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
           child: Row(
             children: [
-              TextButton.icon(
-                onPressed: () =>
-                    setState(() => _favoritesOnly = !_favoritesOnly),
-                icon: Icon(
-                  _favoritesOnly ? Icons.favorite : Icons.favorite_border,
-                  size: 20,
+              if (_selectionMode)
+                TextButton.icon(
+                  onPressed: _clearSelection,
+                  icon: const Icon(Icons.close, size: 20),
+                  label: Text('${_selected.length} chosen'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: RhymezTheme.pink,
+                  ),
+                )
+              else
+                TextButton.icon(
+                  onPressed: () =>
+                      setState(() => _favoritesOnly = !_favoritesOnly),
+                  icon: Icon(
+                    _favoritesOnly ? Icons.favorite : Icons.favorite_border,
+                    size: 20,
+                  ),
+                  label: const Text('Favorites'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: _favoritesOnly
+                        ? RhymezTheme.pink
+                        : Colors.white,
+                  ),
                 ),
-                label: const Text('Favorites'),
-                style: TextButton.styleFrom(
-                  foregroundColor: _favoritesOnly
-                      ? RhymezTheme.pink
-                      : Colors.white,
-                ),
-              ),
               const Spacer(),
               PopupMenuButton<_Sort>(
                 tooltip: 'Sort songs',
@@ -325,11 +396,20 @@ class _LibraryPageState extends State<LibraryPage> {
                         track: track,
                         artworkPath: widget.library.resolve(track.artworkPath),
                         isPlaying: widget.player.current?.id == track.id,
-                        onTap: () => widget.player.playQueue(
-                          tracks,
-                          index,
-                          documentsPath: widget.library.documentsPath,
-                        ),
+                        selectionMode: _selectionMode,
+                        selected: _selected.contains(track.id),
+                        onTap: () {
+                          if (_selectionMode) {
+                            _toggleSelection(track);
+                            return;
+                          }
+                          widget.player.playQueue(
+                            tracks,
+                            index,
+                            documentsPath: widget.library.documentsPath,
+                          );
+                        },
+                        onLongPress: () => _toggleSelection(track),
                         onArtistTap: track.artistKey == null
                             ? null
                             : () => openTrackArtist(
@@ -338,20 +418,59 @@ class _LibraryPageState extends State<LibraryPage> {
                                 widget.player,
                                 track,
                               ),
-                        onMore: () => showTrackActions(
-                          context,
-                          widget.library,
-                          widget.player,
-                          track,
-                        ),
+                        onMore: _selectionMode
+                            ? null
+                            : () => showTrackActions(
+                                context,
+                                widget.library,
+                                widget.player,
+                                track,
+                              ),
                       );
                     },
                   ),
                 ),
         ),
+        if (_selectionMode) _selectionBar(),
       ],
     );
   }
+
+  /// The bar of things to do with the chosen songs.
+  Widget _selectionBar() => Container(
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+      border: Border(
+        top: BorderSide(
+          color: Theme.of(context).dividerColor.withValues(alpha: 0.3),
+        ),
+      ),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: _addSelectedToPlaylist,
+            icon: const Icon(Icons.playlist_add),
+            label: const Text('Playlist'),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: _deleteSelected,
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Delete'),
+            style: FilledButton.styleFrom(
+              backgroundColor: RhymezTheme.pink,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _albums(BuildContext context) {
     final query = _search.text.trim().toLowerCase();

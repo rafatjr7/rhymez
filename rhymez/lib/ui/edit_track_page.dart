@@ -42,6 +42,7 @@ class _EditTrackPageState extends State<EditTrackPage> {
   bool _removed = false;
   bool _saving = false;
   bool _searching = false;
+  bool _trimming = false;
   List<ArtworkResult> _results = const [];
   String? _searchMessage;
 
@@ -156,6 +157,43 @@ class _EditTrackPageState extends State<EditTrackPage> {
       return;
     }
     Navigator.of(context).pop(true);
+  }
+
+  /// Asks for the part of the song to keep, and cuts it.
+  Future<void> _openTrim() async {
+    final duration = widget.track.duration;
+    if (duration == null || duration <= Duration.zero) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The length of this song is not known yet'),
+        ),
+      );
+      return;
+    }
+
+    final cut = await showDialog<({Duration start, Duration end})>(
+      context: context,
+      builder: (dialogContext) => _TrimDialog(duration: duration),
+    );
+    if (cut == null || !mounted) return;
+
+    setState(() => _trimming = true);
+    final result = await widget.library.trimTrack(
+      track: widget.track,
+      start: cut.start,
+      end: cut.end,
+    );
+    if (!mounted) return;
+    setState(() => _trimming = false);
+    if (result == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not cut this song')),
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Saved the cut as a new song')),
+    );
   }
 
   @override
@@ -292,9 +330,101 @@ class _EditTrackPageState extends State<EditTrackPage> {
             keyboardType: TextInputType.number,
           ),
           const SizedBox(height: 28),
+          const Text(
+            'Cut',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Keep only the part of the song you want. The cut is saved as a new song next to the original, which stays as it is.',
+            style: TextStyle(color: RhymezTheme.muted, height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: _trimming ? null : _openTrim,
+            icon: const Icon(Icons.content_cut),
+            label: const Text('Cut this song'),
+          ),
+          if (_trimming) ...[
+            const SizedBox(height: 14),
+            const LinearProgressIndicator(),
+            const SizedBox(height: 8),
+            const Text(
+              'Cutting…',
+              style: TextStyle(color: RhymezTheme.muted, fontSize: 13),
+            ),
+          ],
+          const SizedBox(height: 28),
           if (_saving) const LinearProgressIndicator(),
         ],
       ),
+    );
+  }
+}
+
+class _TrimDialog extends StatefulWidget {
+  const _TrimDialog({required this.duration});
+
+  final Duration duration;
+
+  @override
+  State<_TrimDialog> createState() => _TrimDialogState();
+}
+
+class _TrimDialogState extends State<_TrimDialog> {
+  late double _start = 0;
+  late double _end = widget.duration.inMilliseconds / 1000;
+
+  String _format(double seconds) {
+    final total = seconds.round();
+    final minutes = total ~/ 60;
+    final rest = (total % 60).toString().padLeft(2, '0');
+    return '$minutes:$rest';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.duration.inMilliseconds / 1000;
+    final latestStart = _end - 1 < total ? _end - 1 : total;
+    final earliestEnd = _start + 1 > total ? total : _start + 1;
+    return AlertDialog(
+      title: const Text('Cut this song'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'From ${_format(_start)} to ${_format(_end)} (${_format(_end - _start)})',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 18),
+          Text('Start', style: TextStyle(color: RhymezTheme.muted)),
+          Slider(
+            value: _start.clamp(0, latestStart),
+            max: total,
+            onChanged: (value) => setState(() => _start = value),
+          ),
+          Text('End', style: TextStyle(color: RhymezTheme.muted)),
+          Slider(
+            value: _end.clamp(earliestEnd, total),
+            max: total,
+            onChanged: (value) => setState(() => _end = value),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, (
+            start: Duration(milliseconds: (_start * 1000).round()),
+            end: Duration(milliseconds: (_end * 1000).round()),
+          )),
+          child: const Text('Cut'),
+        ),
+      ],
     );
   }
 }
