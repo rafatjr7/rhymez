@@ -102,11 +102,10 @@ supported". On iOS 27 it is not an option.
 
 ## CI budget
 
-GitHub bills macOS runners at **10×** the Linux-equivalent allowance. A free private repo gets 2,000
-Linux-equivalent minutes/month → roughly **200 real macOS minutes** → about **15–20 builds**.
-
-Hence `workflow_dispatch` only, and `cancel-in-progress`. If you need more, making the repo public
-makes standard runners free — nothing in the workflow is secret.
+GitHub bills macOS runners at **10×** the Linux-equivalent allowance, but standard runners are
+free for public repositories, so builds here don't eat a minute budget. The workflow stays
+`workflow_dispatch` only (with `cancel-in-progress`) so builds run when they're wanted, not on
+every push.
 
 ---
 
