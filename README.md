@@ -1,9 +1,22 @@
 # Rhymez
 
-A personal music player for iOS. Import audio from anywhere on your phone, and it works out the
-name, artist, album, artwork and lyrics on its own.
+A personal iOS media player built with Flutter, cuz I hate online media players. Import audio from
+anywhere on your phone, and it works out the name, artist, album, artwork and lyrics on its own.
 
 Built and installed entirely from Windows — no Mac, no paid Apple Developer account.
+
+> **Note from the developer:** I'm a Muslim. Rhymez is only a media-playing tool — it plays files
+> you already have on your phone. I'm not responsible for any media you choose to play with it.
+
+## Features
+
+- Import audio from anywhere on your phone; name, artist, album, artwork and lyrics are filled in
+  automatically
+- Music videos dropped in are converted to MP3 automatically (192 kbps, poster embedded)
+- Edit tags and covers — written into the file itself, so edits survive in any player
+- Cut songs, multi-select, playlists, and per-artist pages (featured artists included)
+- The full-screen player takes its colour from the album cover
+- Offline-first: your library lives on your phone, no account, no streaming service
 
 ---
 
